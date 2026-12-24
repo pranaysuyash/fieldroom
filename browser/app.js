@@ -164,7 +164,10 @@ function renderSignatureAudit() {
     const details = document.createElement("small");
     details.textContent = `Page ${item.page} · ${item.status.toUpperCase()} · conf ${Math.round(item.confidence * 100)}%`;
     info.append(signer, details);
-    row.append(marker, info);
+    const cue = document.createElement("span");
+    cue.className = "signature-audit-view";
+    cue.textContent = "View page →";
+    row.append(marker, info, cue);
     row.addEventListener("click", () => {
       state.page = item.page;
       renderPages();
@@ -176,7 +179,46 @@ function renderSignatureAudit() {
   root.append(title, summary, note, list);
 }
 function renderFieldSummary() { const summary = $("field-summary"); summary.replaceChildren(); const counts = new Map(); activeTargets().forEach((target) => { const kind = normalizedKind(target); counts.set(kind, (counts.get(kind) || 0) + 1); }); Object.entries(FIELD_TYPES).forEach(([kind, type]) => { const count = counts.get(kind) || 0; if (!count) return; const button = document.createElement("button"); button.className = "summary-chip"; button.title = `Show ${type.label.toLowerCase()} fields`; const icon = document.createElement("span"); icon.className = `type-icon type-${kind}`; icon.textContent = type.icon; const strong = document.createElement("strong"); strong.textContent = count; const label = document.createElement("span"); label.textContent = type.label; button.append(icon, strong, label); button.addEventListener("click", () => { state.filter = kind; renderFieldFilters(); renderFieldList(); }); summary.append(button); }); }
-function renderFieldFilters() { const root = $("field-filters"); root.replaceChildren(); FILTERS.forEach((filter) => { const button = document.createElement("button"); button.className = "filter-button"; button.textContent = filter.label; button.role = "tab"; button.ariaSelected = state.filter === filter.key; button.classList.toggle("active", state.filter === filter.key); button.addEventListener("click", () => { state.filter = filter.key; renderFieldFilters(); renderFieldList(); }); root.append(button); }); const sortButton = document.createElement("button"); sortButton.className = "filter-button sort-toggle"; sortButton.type = "button"; sortButton.textContent = state.sortMode === "confidence" ? "Worst confidence first" : "Document order"; sortButton.title = "Sort the review queue by lowest confidence first"; sortButton.setAttribute("aria-pressed", state.sortMode === "confidence"); sortButton.addEventListener("click", () => { state.sortMode = state.sortMode === "confidence" ? "document" : "confidence"; renderFieldFilters(); renderFieldList(); }); root.append(sortButton); }
+function renderFieldFilters() {
+  const root = $("field-filters");
+  root.replaceChildren();
+  FILTERS.forEach((filter, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "filter-button";
+    button.id = `filter-tab-${filter.key}`;
+    button.textContent = filter.label;
+    button.role = "tab";
+    button.setAttribute("aria-controls", "field-list");
+    const selected = state.filter === filter.key;
+    button.setAttribute("aria-selected", String(selected));
+    button.classList.toggle("active", selected);
+    button.tabIndex = selected ? 0 : -1;
+    button.addEventListener("click", () => { state.filter = filter.key; renderFieldFilters(); renderFieldList(); document.getElementById(`filter-tab-${filter.key}`)?.focus(); });
+    button.addEventListener("keydown", (event) => {
+      let nextIndex = null;
+      if (event.key === "ArrowRight") nextIndex = (index + 1) % FILTERS.length;
+      else if (event.key === "ArrowLeft") nextIndex = (index - 1 + FILTERS.length) % FILTERS.length;
+      else if (event.key === "Home") nextIndex = 0;
+      else if (event.key === "End") nextIndex = FILTERS.length - 1;
+      if (nextIndex === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const nextKey = FILTERS[nextIndex].key;
+      state.filter = nextKey;
+      renderFieldFilters();
+      renderFieldList();
+      document.getElementById(`filter-tab-${nextKey}`)?.focus();
+    });
+    root.append(button);
+  });
+  $("field-list")?.setAttribute("aria-labelledby", `filter-tab-${state.filter}`);
+  const sortButton = $("field-sort");
+  if (sortButton) {
+    sortButton.textContent = state.sortMode === "confidence" ? "Sort: Worst confidence ↑" : "Sort: Document order ↓";
+    sortButton.setAttribute("aria-pressed", String(state.sortMode === "confidence"));
+  }
+}
 function matchesSearch(target) {
   const q = state.searchQuery.trim().toLowerCase();
   if (!q) return true;
@@ -211,7 +253,7 @@ function commitTarget(target, value) {
 }
 function pdfPoint(event) { const rect = $("page-stage").getBoundingClientRect(); const scale = pageScale(); return { x: (event.clientX - rect.left) / scale.x, y: (event.clientY - rect.top) / scale.y }; }
 function clampBox(box) { const size = state.session.input.page_sizes[state.page - 1]; box.x = Math.max(0, Math.min(box.x, size.width - box.width)); box.y = Math.max(0, Math.min(box.y, size.height - box.height)); box.width = Math.max(4, Math.min(box.width, size.width - box.x)); box.height = Math.max(4, Math.min(box.height, size.height - box.y)); return box; }
-function setDrawMode(enabled) { state.drawMode = Boolean(enabled); $("add-target").classList.toggle("active", state.drawMode); $("canvas-status").textContent = state.drawMode ? "Drag over a blank area to add a target. Press Add target or Esc to cancel." : "Select a highlighted region to type directly on the page."; }
+function setDrawMode(enabled) { state.drawMode = Boolean(enabled); $("add-target").classList.toggle("active", state.drawMode); $("add-target").setAttribute("aria-pressed", String(state.drawMode)); $("canvas-scroll").classList.toggle("draw-mode", state.drawMode); $("draw-banner")?.classList.toggle("hidden", !state.drawMode); $("canvas-status").textContent = state.drawMode ? "Draw mode: drag over the page to add a target. Press Add target or Esc to cancel." : "Click a highlighted region to edit it. Drag a region to move it. Drag its corner to resize."; }
 function addManualTarget(box) { const target = { id: `manual-${crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`}`, page: state.page, label: "New field", kind: "text", component: "text-field", bbox: clampBox(box), editable_strategy: "acroform-text", status: "pending", required: false, conditional_on: null, options: [], evidence: [{ source: "manual", score: 1, detail: "Target added during browser review", observed: true }], confidence: 1, notes: ["Added manually; confirm type, label, position, and meaning."], input_mode: "single", max_length: null }; state.session.targets.push(target); setDrawMode(false); state.target = target; renderAll(); selectTarget(target); persistManifest(); showToast("Target added. Name it and choose its type."); }
 function renderTargets() {
   const layer = $("target-layer");
@@ -243,8 +285,8 @@ function renderTargets() {
     button.classList.toggle("review", !isReviewed(target));
     button.classList.toggle("selected", state.target?.id === target.id);
     const type = fieldType(target);
-    button.title = `${type.label}: ${target.label}`;
-    button.setAttribute("aria-label", `${type.label}: ${target.label}`);
+    button.title = `${type.label}: ${target.label} — click to edit, drag to move, drag corner to resize`;
+    button.setAttribute("aria-label", `${type.label}: ${target.label}. Click to edit. Drag to move.`);
     applyBox(button, target.bbox, scaleX, scaleY);
     const marker = document.createElement("span");
     marker.className = "target-marker";
@@ -253,9 +295,13 @@ function renderTargets() {
     const label = document.createElement("span");
     label.className = "target-label";
     label.textContent = `${type.label} · ${target.label}`;
+    const labelHint = document.createElement("small");
+    labelHint.className = "target-hint";
+    labelHint.textContent = "Click to edit · Drag to move";
+    label.append(labelHint);
     const handle = document.createElement("span");
     handle.className = "resize-handle";
-    handle.title = "Resize target";
+    handle.title = "Drag to resize";
     handle.setAttribute("aria-label", "Resize target");
     const structuredRegions = target.grid_rows?.length
       ? target.grid_rows.map((row) => ({ ...row, regionClass: "grid-region" }))
@@ -401,7 +447,7 @@ function openConditionalEditor(target) {
   editor.append(label, input, actions);
   input.focus();
 }
-function renderFieldFlags(target) { const root = $("field-flags"); if (!root) return; root.replaceChildren(); const requiredChip = document.createElement("span"); requiredChip.className = `field-flag${target.required ? " required" : ""}`; requiredChip.role = "button"; requiredChip.tabIndex = 0; requiredChip.textContent = target.required ? "Required at export" : "Mark required"; requiredChip.title = target.required ? "Export refuses empty values here. Click to clear." : "Export will refuse empty values here once marked."; requiredChip.addEventListener("click", () => { target.required = !target.required; renderFieldFlags(target); persistManifest(); }); root.append(requiredChip); const condChip = document.createElement("span"); condChip.className = "field-flag conditional"; condChip.role = "button"; condChip.tabIndex = 0; condChip.textContent = target.conditional_on ? `Conditional on ${target.conditional_on}` : "＋ Condition"; condChip.title = target.conditional_on ? "This field is only expected when its condition holds; click to edit or clear." : "Add a conditional_on rule (target_id=value) for this field."; condChip.addEventListener("click", () => openConditionalEditor(target)); root.append(condChip); if (target.kind === "choice") { const isSingle = target.selection_mode === "radio" || target.editable_strategy === "acroform-radio"; const modeChip = document.createElement("span"); modeChip.className = "field-flag"; modeChip.role = "button"; modeChip.tabIndex = 0; modeChip.textContent = isSingle ? "Mode: single-select" : "Mode: multi-select"; modeChip.title = "Toggle choice behavior between single-select (radio) and multi-select (checkbox)."; modeChip.addEventListener("click", () => { const nextSingle = !isSingle; target.selection_mode = nextSingle ? "radio" : "checkbox"; target.editable_strategy = nextSingle ? "acroform-radio" : "acroform-checkbox"; selectTarget(target); persistManifest(); }); root.append(modeChip); } }
+function renderFieldFlags(target) { const root = $("field-flags"); if (!root) return; root.replaceChildren();   const requiredChip = document.createElement("button"); requiredChip.type = "button"; requiredChip.className = `field-flag${target.required ? " required" : ""}`; requiredChip.textContent = target.required ? "Required at export · clear" : "Set required"; requiredChip.title = target.required ? "Export refuses empty values here. Click to clear." : "Export will refuse empty values here once marked."; requiredChip.addEventListener("click", () => { target.required = !target.required; renderFieldFlags(target); persistManifest(); }); root.append(requiredChip);   const condChip = document.createElement("button"); condChip.type = "button"; condChip.className = "field-flag conditional"; condChip.textContent = target.conditional_on ? `Conditional on ${target.conditional_on}` : "＋ Condition"; condChip.title = target.conditional_on ? "This field is only expected when its condition holds; click to edit or clear." : "Add a conditional_on rule (target_id=value) for this field."; condChip.addEventListener("click", () => openConditionalEditor(target)); root.append(condChip); if (target.kind === "choice") { const isSingle = target.selection_mode === "radio" || target.editable_strategy === "acroform-radio"; const modeChip = document.createElement("button"); modeChip.type = "button"; modeChip.className = "field-flag"; modeChip.textContent = isSingle ? "Mode: single-select" : "Mode: multi-select"; modeChip.title = "Toggle choice behavior between single-select (radio) and multi-select (checkbox)."; modeChip.addEventListener("click", () => { const nextSingle = !isSingle; target.selection_mode = nextSingle ? "radio" : "checkbox"; target.editable_strategy = nextSingle ? "acroform-radio" : "acroform-checkbox"; selectTarget(target); persistManifest(); }); root.append(modeChip); } }
 const KIND_ORDER = ["text", "textarea", "date", "choice", "image", "signature", "composite"];
 
 function nudgeTarget(dx, dy) {
@@ -513,6 +559,7 @@ $("field-search")?.addEventListener("input", (event) => {
   state.searchQuery = event.target.value || "";
   renderFieldList();
 });
+$("field-sort")?.addEventListener("click", () => { state.sortMode = state.sortMode === "confidence" ? "document" : "confidence"; renderFieldFilters(); renderFieldList(); });
 $("toggle-labels")?.addEventListener("click", () => {
   state.showAllLabels = !state.showAllLabels;
   $("toggle-labels").setAttribute("aria-pressed", String(state.showAllLabels));
@@ -522,8 +569,26 @@ $("batch-accept-page")?.addEventListener("click", () => batchAcceptPage(state.pa
 $("batch-accept-high-conf")?.addEventListener("click", () => batchAcceptHighConfidence(state.page));
 $("shortcuts-button")?.addEventListener("click", () => toggleShortcutsPopover());
 $("close-shortcuts")?.addEventListener("click", () => toggleShortcutsPopover(false));
-$("reset-session")?.addEventListener("click", () => {
-  if (state.lastFile) upload(state.lastFile, { fresh: true });
+$("reset-session")?.addEventListener("click", (event) => {
+  const button = event.currentTarget;
+  if (!state.lastFile) return;
+  if (!button.classList.contains("confirming")) {
+    button.classList.add("confirming");
+    button.textContent = "Click again to reset";
+    button.title = "Click again to discard saved review state and re-analyze";
+    clearTimeout(button.confirmTimer);
+    button.confirmTimer = setTimeout(() => {
+      button.classList.remove("confirming");
+      button.textContent = "Reset";
+      button.title = "Discard saved review state and re-analyze from scratch";
+    }, 4000);
+    return;
+  }
+  clearTimeout(button.confirmTimer);
+  button.classList.remove("confirming");
+  button.textContent = "Reset";
+  button.title = "Discard saved review state and re-analyze from scratch";
+  upload(state.lastFile, { fresh: true });
 });
 
 $("field-label-input").addEventListener("change", (event) => {
