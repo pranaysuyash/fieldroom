@@ -6,8 +6,6 @@ reviewer; the whole loop runs locally and nothing leaves the machine.
 
 ## 0. Preconditions
 
-- Prepared seeded queue, rendered Form-6 pages, and reviewer checklist:
-  [first-review-prep-2026-12-24.md](first-review-prep-2026-12-24.md).
 - Dependencies available (throwaway venv or your own `.venv`): core + `dev`.
 - `qpdf` and `tesseract` present is nice-to-have; the session works without.
 - `data/samples/RAr0Lq2Avu.pdf` (blank Form-6) is the first review target;

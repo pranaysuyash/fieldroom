@@ -33,20 +33,16 @@
       </section>
 
       <section id="workspace" class="workspace hidden">
-        <div class="canvas-toolbar panel-strip"><div><span class="eyebrow">Document canvas</span><h2 id="page-title">Page 1</h2></div><div class="toolbar-actions"><button id="toggle-labels" class="ghost-button" type="button" aria-pressed="false" title="Toggle floating labels on all fields">Labels</button><button id="batch-accept-page" class="ghost-button" type="button" title="Accept all unreviewed fields on current page">Accept page</button><button id="batch-accept-high-conf" class="ghost-button" type="button" title="Accept fields with confidence ≥ 80% on current page">Accept ≥80%</button><button id="add-target" class="secondary-button" type="button">＋ Add target</button><div class="zoom-group" role="group" aria-label="Zoom controls"><button id="zoom-out" class="icon-button" type="button" title="Zoom out">−</button><button id="zoom-fit" class="ghost-button zoom-label-btn" type="button" title="Reset zoom to 100%"><span id="zoom-label">100%</span></button><button id="zoom-in" class="icon-button" type="button" title="Zoom in">+</button></div><button id="export-button" class="primary-button" type="button">Export PDF</button><a id="values-link" class="values-link hidden" download>values (JSON)</a></div></div>
         <aside class="sidebar panel">
-          <div class="sidebar-head"><div><div class="eyebrow">Working on</div><h2 id="file-name">Document</h2></div><div class="sidebar-head-actions"><button id="reset-session" class="ghost-button destructive-button hidden" type="button" title="Discard saved review state and re-analyze from scratch">Reset</button><button id="new-document" class="ghost-button" type="button">New</button></div></div>
+          <div class="sidebar-head"><div><div class="eyebrow">Working on</div><h2 id="file-name">Document</h2></div><div class="sidebar-head-actions"><button id="reset-session" class="ghost-button hidden" type="button" title="Discard saved review state and re-analyze from scratch">Reset</button><button id="new-document" class="ghost-button" type="button">New</button></div></div>
           <div id="session-banner" class="session-banner hidden" aria-live="polite"></div>
           <div class="progress-wrap"><div class="progress-label"><span id="completion-label">0% reviewed</span><span id="target-count">0 targets</span></div><div class="progress"><span id="progress-bar"></span></div></div>
           <div id="signature-audit" class="signature-audit hidden" aria-live="polite"></div>
           <div class="field-index-head"><div><div class="eyebrow">Field map</div><h3>Detected fields</h3></div><span id="field-index-count" class="count-badge">0</span></div>
           <div id="field-summary" class="field-summary" aria-label="Detected field types"></div>
           <div class="field-search-wrap"><input id="field-search" class="control-input field-search" type="search" placeholder="Search fields by label or intent…" aria-label="Search detected fields" autocomplete="off"></div>
-          <div class="field-filter-row">
-            <div id="field-filters" class="field-filters" role="tablist" aria-label="Filter fields"></div>
-            <button id="field-sort" class="filter-button sort-toggle" type="button" title="Click to switch sort order between document order and lowest confidence first" aria-pressed="false">Sort: Document order ↓</button>
-          </div>
-          <div id="field-list" class="field-list" role="tabpanel" aria-labelledby="filter-tab-all" tabindex="0"></div>
+          <div id="field-filters" class="field-filters" role="tablist" aria-label="Filter fields"></div>
+          <div id="field-list" class="field-list"></div>
           <div class="page-index-head"><div class="eyebrow">Document</div><h3>Pages</h3></div>
           <div class="page-list" id="page-list"></div>
           <div class="sidebar-foot">
@@ -63,8 +59,9 @@
         </aside>
 
         <section class="canvas-column">
-          <div id="canvas-scroll" class="canvas-scroll"><div id="draw-banner" class="draw-banner hidden" role="status">Draw mode · Drag on the page to add a target · Press Esc to cancel</div><div id="page-stage" class="page-stage"><img id="page-image" alt="PDF page preview"><div id="target-layer" class="target-layer"></div><div id="inline-editor-layer"></div></div></div>
-          <div id="canvas-status" class="canvas-status">Click a highlighted region to edit it. Drag a region to move it. Drag its corner to resize.</div>
+          <div class="canvas-toolbar"><div><span class="eyebrow">Document canvas</span><h2 id="page-title">Page 1</h2></div><div class="toolbar-actions"><button id="toggle-labels" class="ghost-button" type="button" aria-pressed="false" title="Toggle floating labels on all fields">Labels</button><button id="batch-accept-page" class="ghost-button" type="button" title="Accept all unreviewed fields on current page">Accept page</button><button id="batch-accept-high-conf" class="ghost-button" type="button" title="Accept fields with confidence ≥ 80% on current page">Accept ≥80%</button><button id="add-target" class="secondary-button" type="button">＋ Add target</button><div class="zoom-group" role="group" aria-label="Zoom controls"><button id="zoom-out" class="icon-button" type="button" title="Zoom out">−</button><button id="zoom-fit" class="ghost-button zoom-label-btn" type="button" title="Reset zoom to 100%"><span id="zoom-label">100%</span></button><button id="zoom-in" class="icon-button" type="button" title="Zoom in">+</button></div><button id="export-button" class="primary-button" type="button">Export PDF</button><a id="values-link" class="values-link hidden" download>values (JSON)</a></div></div>
+          <div id="canvas-scroll" class="canvas-scroll"><div id="page-stage" class="page-stage"><img id="page-image" alt="PDF page preview"><div id="target-layer" class="target-layer"></div><div id="inline-editor-layer"></div></div></div>
+          <div id="canvas-status" class="canvas-status">Select a highlighted region to type directly on the page.</div>
         </section>
 
         <aside class="inspector panel">

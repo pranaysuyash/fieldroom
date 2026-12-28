@@ -41,17 +41,6 @@ def _analysis(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _existing_record(existing_records: dict[str, dict[str, Any]], record_id: str,
-                     missing_path: Path) -> dict[str, Any]:
-    existing = existing_records.get(record_id)
-    if existing is None:
-        raise FileNotFoundError(
-            f"Missing ignored artifact {missing_path} and no existing "
-            f"record '{record_id}' to preserve."
-        )
-    return deepcopy(existing)
-
-
 def _records_from_jsonl(path: Path) -> dict[str, dict[str, Any]]:
     if not path.is_file():
         return {}
@@ -186,46 +175,36 @@ def _record(record_id: str, family_id: str, source: dict[str, Any], provenance: 
     }
 
 
-def _build_records(existing_records: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+def _build_records() -> list[dict[str, Any]]:
+    form6 = _analysis(FORM6_ANALYSIS)
+    medpiper = _analysis(MEDPIPER_ANALYSIS)
     records: list[dict[str, Any]] = []
-    if FORM6_ANALYSIS.is_file():
-        form6 = _analysis(FORM6_ANALYSIS)
-        records.append(_record(
-            "real-form6-desktop-v1", "form6-family",
-            {"locator_kind": "local-path", "locator": FORM6_LOCATOR,
-             "sha256": form6["input"]["sha256"], "page_count": form6["input"]["pages"],
-             "page_sizes": _page_sizes(form6), "privacy_class": "user-sensitive"},
-            {"source_kind": "real-user-probe", "producer": form6["input"]["metadata"].get("/Producer"),
-             "license": "not-applicable-user-supplied-local",
-             "lineage": "supplied Form-6 probe; reviewed profile calibration only"},
-            {"status": "pending", "target_manifest": "annotations/real-form6-desktop-v1.json",
-             "target_count": len(form6["logical_fields"]), "reviewer": None,
-             "notes": ["Review every page and child grid extent before any training use."]},
-            {"role": "not-for-training", "reason": "real user-sensitive probe pending human review"},
-        ))
-    else:
-        records.append(_existing_record(
-            existing_records, "real-form6-desktop-v1", FORM6_ANALYSIS,
-        ))
-    if MEDPIPER_ANALYSIS.is_file():
-        medpiper = _analysis(MEDPIPER_ANALYSIS)
-        records.append(_record(
-            "real-medpiper-signed-fy2024-25-v1", "medpiper-financial-statement-family",
-            {"locator_kind": _MEDPIPER_LOCATOR_KIND, "locator": str(MEDPIPER_SOURCE),
-             "sha256": medpiper["input"]["sha256"], "page_count": medpiper["input"]["pages"],
-             "page_sizes": _page_sizes(medpiper), "privacy_class": "user-sensitive"},
-            {"source_kind": "real-user-probe", "producer": medpiper["input"]["metadata"].get("/Producer"),
-             "license": "not-applicable-user-supplied-local",
-             "lineage": "signed financial statement; signature audit probe only"},
-            {"status": "pending", "target_manifest": "annotations/real-medpiper-signed-fy2024-25-v1.json",
-             "target_count": len(medpiper["signature_observations"]), "reviewer": None,
-             "notes": ["Review existing versus empty signature slots. Signer identity is redacted here."]},
-            {"role": "not-for-training", "reason": "sensitive signed document pending human review"},
-        ))
-    else:
-        records.append(_existing_record(
-            existing_records, "real-medpiper-signed-fy2024-25-v1", MEDPIPER_ANALYSIS,
-        ))
+    records.append(_record(
+        "real-form6-desktop-v1", "form6-family",
+        {"locator_kind": "local-path", "locator": FORM6_LOCATOR,
+         "sha256": form6["input"]["sha256"], "page_count": form6["input"]["pages"],
+         "page_sizes": _page_sizes(form6), "privacy_class": "user-sensitive"},
+        {"source_kind": "real-user-probe", "producer": form6["input"]["metadata"].get("/Producer"),
+         "license": "not-applicable-user-supplied-local",
+         "lineage": "supplied Form-6 probe; reviewed profile calibration only"},
+        {"status": "pending", "target_manifest": "annotations/real-form6-desktop-v1.json",
+         "target_count": len(form6["logical_fields"]), "reviewer": None,
+         "notes": ["Review every page and child grid extent before any training use."]},
+        {"role": "not-for-training", "reason": "real user-sensitive probe pending human review"},
+    ))
+    records.append(_record(
+        "real-medpiper-signed-fy2024-25-v1", "medpiper-financial-statement-family",
+        {"locator_kind": _MEDPIPER_LOCATOR_KIND, "locator": str(MEDPIPER_SOURCE),
+         "sha256": medpiper["input"]["sha256"], "page_count": medpiper["input"]["pages"],
+         "page_sizes": _page_sizes(medpiper), "privacy_class": "user-sensitive"},
+        {"source_kind": "real-user-probe", "producer": medpiper["input"]["metadata"].get("/Producer"),
+         "license": "not-applicable-user-supplied-local",
+         "lineage": "signed financial statement; signature audit probe only"},
+        {"status": "pending", "target_manifest": "annotations/real-medpiper-signed-fy2024-25-v1.json",
+         "target_count": len(medpiper["signature_observations"]), "reviewer": None,
+         "notes": ["Review existing versus empty signature slots. Signer identity is redacted here."]},
+        {"role": "not-for-training", "reason": "sensitive signed document pending human review"},
+    ))
 
     gold_manifest = json.loads((ROOT / "artifacts/goldset/goldset-manifest.json").read_text(encoding="utf-8"))
     for family in gold_manifest["families"]:
@@ -245,26 +224,25 @@ def _build_records(existing_records: dict[str, dict[str, Any]]) -> list[dict[str
                 {"role": "development", "reason": "controlled plumbing and calibration only"},
             ))
 
-    records.append(_record(
-        "sibling-detector-calibration-v1", "sibling-calibration-family",
-        {"locator_kind": "sibling-read-only",
-         "locator": "~/Projects/pdf_editor/benchmark/results/detector-calibration/detector-calibration.pdf",
-         "sha256": "recorded-in-sibling-label-manifest", "page_count": 2,
-         "page_sizes": [], "privacy_class": "controlled"},
-        {"source_kind": "sibling-reviewed-calibration", "producer": "pdf_editor",
-         "license": "inherited-external-reference-not-adopted",
-         "lineage": "read-only calibration reference"},
-        {"status": "pending", "target_manifest": "external-sibling-manifest",
-         "target_count": None, "reviewer": None,
-         "notes": ["Do not copy source or labels here; reconcile only after independent review."]},
-        {"role": "not-for-training", "reason": "external reference and split not independently governed"},
-    ))
-    summary_path = ROOT / "artifacts" / "system-corpus" / "summary.json"
-    if summary_path.is_file():
-        records.append(_record(
+    records.extend([
+        _record(
+            "sibling-detector-calibration-v1", "sibling-calibration-family",
+            {"locator_kind": "sibling-read-only",
+             "locator": "~/Projects/pdf_editor/benchmark/results/detector-calibration/detector-calibration.pdf",
+             "sha256": "recorded-in-sibling-label-manifest", "page_count": 2,
+             "page_sizes": [], "privacy_class": "controlled"},
+            {"source_kind": "sibling-reviewed-calibration", "producer": "pdf_editor",
+             "license": "inherited-external-reference-not-adopted",
+             "lineage": "read-only calibration reference"},
+            {"status": "pending", "target_manifest": "external-sibling-manifest",
+             "target_count": None, "reviewer": None,
+             "notes": ["Do not copy source or labels here; reconcile only after independent review."]},
+            {"role": "not-for-training", "reason": "external reference and split not independently governed"},
+        ),
+        _record(
             "system-corpus-snapshot-2026-09-10", "system-corpus-collection-2026-09-10",
             {"locator_kind": "collection-snapshot", "locator": "artifacts/system-corpus/summary.json",
-             "sha256": _sha256(summary_path), "page_count": None,
+             "sha256": _sha256(ROOT / "artifacts/system-corpus/summary.json"), "page_count": None,
              "page_sizes": [], "privacy_class": "collection-metadata"},
             {"source_kind": "system-corpus-benchmark", "producer": "system_corpus_benchmark.py",
              "license": "not-recorded-not-trainable",
@@ -273,11 +251,8 @@ def _build_records(existing_records: dict[str, dict[str, Any]]) -> list[dict[str
              "reviewer": None,
              "notes": ["Execution inventory only; no field-level labels exist."]},
             {"role": "not-for-training", "reason": "no field-level gold annotations"},
-        ))
-    else:
-        records.append(_existing_record(
-            existing_records, "system-corpus-snapshot-2026-09-10", summary_path,
-        ))
+        ),
+    ])
     return records
 
 
@@ -291,8 +266,6 @@ def _write_annotation_if_needed(record: dict[str, Any], preserve_annotation_file
     manifest.parent.mkdir(parents=True, exist_ok=True)
 
     if record["id"] == "real-form6-desktop-v1":
-        if not FORM6_ANALYSIS.is_file():
-            return
         payload = {
             "schema": "pdf-field-lab.annotation.v1",
             "status": "pending",
@@ -301,8 +274,6 @@ def _write_annotation_if_needed(record: dict[str, Any], preserve_annotation_file
         }
         manifest.write_text(json.dumps(payload) + "\n", encoding="utf-8")
     elif record["id"] == "real-medpiper-signed-fy2024-25-v1":
-        if not MEDPIPER_ANALYSIS.is_file():
-            return
         payload = {
             "schema": "pdf-field-lab.annotation.v1",
             "status": "pending",
@@ -364,9 +335,9 @@ def main(argv: list[str] | None = None) -> int:
     annotations = LABEL_ROOT / "annotations"
     annotations.mkdir(parents=True, exist_ok=True)
 
-    existing_records = _records_from_jsonl(LABEL_ROOT / "records.jsonl")
-    generated = _build_records(existing_records)
+    generated = _build_records()
     generated.extend(_review_candidate_records(args.review_candidates))
+    existing_records = _records_from_jsonl(LABEL_ROOT / "records.jsonl")
     merged_records = []
     for record in generated:
         existing = existing_records.get(record["id"])

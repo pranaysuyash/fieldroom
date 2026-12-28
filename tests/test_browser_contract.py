@@ -44,7 +44,7 @@ def test_browser_review_triage_has_keyboard_flow_and_confidence_queue():
     assert 'event.key === "j"' in APP
     assert 'event.key === "a"' in APP
     assert 'event.key === "x"' in APP
-    assert 'state.sortMode === "confidence" ? "Sort: Worst confidence ↑" : "Sort: Document order ↓"' in APP
+    assert 'state.sortMode === "confidence" ? "Worst confidence first" : "Document order"' in APP
     assert "(a.confidence - b.confidence)" in APP
     # Editing must never be hijacked: keys are ignored inside form controls.
     assert "node.closest(\"input, textarea, select, [contenteditable='true']\")" in APP
@@ -53,7 +53,7 @@ def test_browser_review_triage_has_keyboard_flow_and_confidence_queue():
 
 def test_browser_surface_required_and_conditional_field_governance():
     assert 'id="field-flags"' in (ROOT / "browser" / "index.html").read_text(encoding="utf-8")
-    assert "Set required" in APP
+    assert "Mark required" in APP
     assert "Required at export" in APP
     assert "Conditional on" in APP
     assert ".field-flag.required" in STYLES
