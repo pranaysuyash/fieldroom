@@ -38,7 +38,7 @@ flowchart LR
 
 **Review with receipts.** Every accept, reject, move, or manual draw emits a candidate event carrying the reviewer, timestamp, resulting manifest hash, and a disagreement signal (`detector-miss`, `false-positive`, `geometry-correction`, …). Each batch writes a [hash-bound receipt](docs/open-items.md) binding all of that to the exact candidate block — an integrity chain, deliberately not a cryptographic signature.
 
-**Fail-closed by construction.** Malformed, encrypted, or active-content PDFs (JavaScript, embedded files, XFA, open actions) are quarantined with named reasons and an audit trail — never partially processed. The [quarantine policy](docs/security-quarantine-policy.md) documents every gate.
+**Fail-closed by construction.** Malformed, encrypted, or active-content PDFs (JavaScript, embedded files, XFA, and open actions other than local page jumps) are quarantined with named reasons and an audit trail — never partially processed. The [quarantine policy](docs/security-quarantine-policy.md) documents every gate.
 
 **Training data you can audit.** Review candidates flow into a governed label repository. A model can only consume a generated *trainable view* whose receipt proves license, privacy class, reviewer receipt, and family isolation for every record. By default that view is empty — no model trains on anything a human has not verified.
 
@@ -96,6 +96,10 @@ Highlights of the governance machinery:
 | [`docs/detection-benchmark.md`](docs/detection-benchmark.md) | Evaluation contract and benchmarks |
 | [`docs/learning-ledger.md`](docs/learning-ledger.md) | Method rationale and falsifiers per gate |
 | [`docs/exploration/`](docs/exploration/) | Research records: questions, methods, falsifiers |
+| [`docs/exploration/2026-12-28-document-understanding-ner-and-extraction.md`](docs/exploration/2026-12-28-document-understanding-ner-and-extraction.md) | Exploration record: value NER, key-value extraction, local user-trainable NER |
+| [`docs/extraction-evaluation.md`](docs/extraction-evaluation.md) | Extraction evaluation contract, synthetic seed baseline, and fixture coverage |
+| [`docs/extraction-dataflow.md`](docs/extraction-dataflow.md) | Extraction data-flow, retention, and privacy contract |
+| [`docs/exploration/2026-12-28-findings-reconciliation-and-extraction-execution.md`](docs/exploration/2026-12-28-findings-reconciliation-and-extraction-execution.md) | Findings reconciliation, S1 execution evidence, and remaining gates |
 | [`data/labels/README.md`](data/labels/README.md) | Label repository safety rules and dataset licenses |
 
 ## Status

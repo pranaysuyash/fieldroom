@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .capabilities import capability_status
 from .inspect_pdf import inspect_pdf
-from .models import AnalysisReport
+from .models import AnalysisReport, BBox
 from .native_detect import detect_native_targets
 from .profiles.form6 import form6_fields, matches_form6
 from .semantic_detect import detect_semantic_targets
@@ -44,8 +44,101 @@ def _merge_page_lanes(native, generic, raster):
     for candidate in [*native, *generic, *raster]:
         if any(_overlap_ratio(candidate, existing) >= 0.65 for existing in merged):
             continue
+        if _choice_group_is_duplicate(candidate, merged):
+            continue
+        if _choice_is_inside_native_radio_group(candidate, merged):
+            continue
+        if _line_is_native_underline_duplicate(candidate, merged):
+            continue
         merged.append(candidate)
     return sorted(merged, key=lambda item: (item.page, item.bbox.y, item.bbox.x, item.id))
+
+
+def _bbox_overlap_ratio(first: BBox, second: BBox) -> float:
+    x0 = max(first.x, second.x)
+    y0 = max(first.y, second.y)
+    x1 = min(first.x + first.width, second.x + second.width)
+    y1 = min(first.y + first.height, second.y + second.height)
+    intersection = max(0.0, x1 - x0) * max(0.0, y1 - y0)
+    smaller_area = min(first.width * first.height, second.width * second.height)
+    return intersection / smaller_area if smaller_area else 0.0
+
+
+def _choice_group_is_duplicate(candidate, existing) -> bool:
+    """Drop a synthesized group when every option already has a native widget."""
+    if not candidate.options:
+        return False
+    option_boxes: list[BBox] = []
+    for option in candidate.options:
+        bbox = option.get("bbox") if isinstance(option, dict) else None
+        if not isinstance(bbox, dict):
+            return False
+        option_boxes.append(BBox(
+            float(bbox["x"]), float(bbox["y"]),
+            float(bbox["width"]), float(bbox["height"]),
+        ))
+    if len(option_boxes) < 2:
+        return False
+    page_targets = [item for item in existing if item.page == candidate.page]
+    return all(
+        any(_bbox_overlap_ratio(box, item.bbox) >= 0.5 for item in page_targets)
+        for box in option_boxes
+    )
+
+
+def _choice_is_inside_native_radio_group(candidate, existing) -> bool:
+    """Drop an inferred choice that sits inside an existing native radio group."""
+    if candidate.kind != "choice" or not candidate.evidence:
+        return False
+    if candidate.evidence[0].source == "native":
+        return False
+    groups: dict[tuple[int, str], list] = {}
+    for item in existing:
+        if (item.page != candidate.page or item.editable_strategy != "native-radio"
+                or not item.evidence or item.evidence[0].source != "native"):
+            continue
+        groups.setdefault((item.page, item.label), []).append(item.bbox)
+    center_x = candidate.bbox.x + candidate.bbox.width / 2.0
+    center_y = candidate.bbox.y + candidate.bbox.height / 2.0
+    for boxes in groups.values():
+        if len(boxes) < 2:
+            continue
+        x0 = min(box.x for box in boxes)
+        y0 = min(box.y for box in boxes)
+        x1 = max(box.x + box.width for box in boxes)
+        y1 = max(box.y + box.height for box in boxes)
+        if x0 <= center_x <= x1 and y0 <= center_y <= y1:
+            return True
+    return False
+
+
+def _line_is_native_underline_duplicate(candidate, existing) -> bool:
+    """Drop a thin inferred rule that duplicates a native field's underline."""
+    if candidate.bbox.height > 8.0 or not candidate.evidence:
+        return False
+    if candidate.evidence[0].source == "native":
+        return False
+    for item in existing:
+        if item.page != candidate.page or not item.evidence:
+            continue
+        if item.evidence[0].source != "native":
+            continue
+        horizontal_overlap = max(
+            0.0,
+            min(candidate.bbox.x + candidate.bbox.width, item.bbox.x + item.bbox.width)
+            - max(candidate.bbox.x, item.bbox.x),
+        )
+        smaller_width = min(candidate.bbox.width, item.bbox.width)
+        if smaller_width <= 0 or horizontal_overlap / smaller_width < 0.65:
+            continue
+        vertical_gap = max(
+            item.bbox.y - (candidate.bbox.y + candidate.bbox.height),
+            candidate.bbox.y - (item.bbox.y + item.bbox.height),
+            0.0,
+        )
+        if vertical_gap <= max(6.0, min(12.0, item.bbox.height * 0.75)):
+            return True
+    return False
 
 
 @lru_cache(maxsize=2)

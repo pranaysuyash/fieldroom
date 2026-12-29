@@ -1,0 +1,56 @@
+{
+  "schema": "pdf-field-lab.seeded-error-study-result.v1",
+  "reviewer": "pranay",
+  "session_id": "fd19560fdfaf4a9d8f7efa4735dd53a8",
+  "source_sha256": "3339a13228d055e826cc4d08578a8542b622f9b628fce6e504fe27e9cbfb617c",
+  "seeded": 3,
+  "detected": 3,
+  "accepted_unchanged": 0,
+  "unreviewed": 0,
+  "detection_rate": 1.0,
+  "review_started_at": "2026-12-29T10:19:28+00:00",
+  "review_ended_at": "2026-12-29T10:30:21+00:00",
+  "review_seconds": 653,
+  "outcomes": [
+    {
+      "seeded_key": "date",
+      "entity_type": "date",
+      "value_id": "ext-1-0001",
+      "state": "corrected",
+      "detected": true,
+      "remediation": "",
+      "notes": "Detected by page comparison; corrected to 2026-12-05 (page shows 05/12/2026)."
+    },
+    {
+      "seeded_key": "amount",
+      "entity_type": "amount",
+      "value_id": "ext-1-0007",
+      "state": "corrected",
+      "detected": true,
+      "remediation": "",
+      "notes": "Detected by page comparison; corrected to INR 1,250.50 (page shows Total Amount: INR 1,250.50)."
+    },
+    {
+      "seeded_key": "invoice_number",
+      "entity_type": "invoice_number",
+      "value_id": "ext-1-0000",
+      "state": "corrected",
+      "detected": true,
+      "remediation": "",
+      "notes": "Detected by page comparison; corrected to INV-2026-0042."
+    }
+  ],
+  "misses_missing_remediation": [],
+  "ui_defects": [
+    {
+      "found": "Extract value boxes rendered at a stale scale (left of the text) and forced a 22px minimum height, so boxes overlapped the next line.",
+      "fixed": "pageScale reads the rendered image box, ResizeObserver re-renders overlays on layout change, and extraction boxes use the exact source span. Fixed before any review decision was saved."
+    },
+    {
+      "found": "Phone suggestion normalized value is 919876543210; the leading + from the page text (+91 98765 43210) is dropped.",
+      "fixed": "Not fixed yet. Recorded during the seeded-error review; phone normalization change is a follow-up (FFL-EXT-010)."
+    }
+  ],
+  "notes": "Reviewer pranay. First seeded session expired after about 1 hour with no saved decision (session TTL is 1 hour until a decision is saved). Re-seeded with an 8-hour TTL and reviewed all 9 suggestions; 3 seeded wrong values were corrected, 6 correct suggestions accepted. Phone value kept the leading + in raw text but the normalized value drops it (see ui_defects).",
+  "ready_for_closure": true
+}

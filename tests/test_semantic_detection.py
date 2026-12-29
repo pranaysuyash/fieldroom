@@ -97,6 +97,23 @@ def test_large_box_uses_its_above_label_not_unrelated_text_below(tmp_path):
     assert targets[0].label == "Passport photo:"
 
 
+def test_large_box_uses_closer_above_label_over_side_label_inside_its_band(tmp_path):
+    source = tmp_path / "logo-with-side-label.pdf"
+    drawing = canvas.Canvas(str(source), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(400, 568, "Company logo:")
+    drawing.rect(400, 462, 120, 90)
+    drawing.drawString(72, 520, "Authorized signature:")
+    drawing.save()
+
+    targets = detect_semantic_targets(Path(source))
+
+    assert len(targets) == 2
+    logo = next(target for target in targets if target.bbox.width >= 100)
+    assert logo.kind == "image"
+    assert logo.label == "Company logo:"
+
+
 def test_short_choice_cues_do_not_match_inside_textarea_words():
     kind, score, _ = classify_label("Travel notes:", region=BBox(72, 520, 300, 62), page_height=792)
 

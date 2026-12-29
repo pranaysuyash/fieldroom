@@ -13,9 +13,19 @@ milestone-based semver.
   writes a hash-bound review receipt exported via
   `GET /api/sessions/{id}/review-receipts.jsonl`.
 - Upload quarantine (FFL-SEC-010): active-content detection (JavaScript,
-  open actions, embedded files, XFA), explicit encrypted-PDF rejection, and
-  a shared rejection audit ledger; policy in
-  `docs/security-quarantine-policy.md`.
+  embedded files, XFA, and open actions other than local page jumps),
+  explicit encrypted-PDF rejection, and a shared rejection audit ledger;
+  policy in `docs/security-quarantine-policy.md`. Local page-jump open
+  actions (a direct destination array, or `/S /GoTo` with a direct explicit
+  local array `/D` and no `/Next`) are allowed; scripts, `/URI`, `/Launch`,
+  `/GoToR`, `/Named`, `/SubmitForm`, `/Next` chains, and named or indirect
+  destinations stay blocked. An indirect `/OpenAction` reference is
+  resolved one level and must still be a local page jump.
+- Extraction study (FFL-EXT-009): seeded-error study kit, scoring CLI, and
+  runbook; first human run on the synthetic invoice (reviewer `pranay`, 2026-12-29)
+  detected 3 of 3 seeded wrong values in 653 s with no misses.
+- Phone extraction (FFL-EXT-010): normalized phone values keep the leading `+`
+  for international numbers instead of dropping it.
 - Evaluator v2 (FFL-EVL-005): stable order-invariant matching,
   wrong-label failure class, and miss diagnostics.
 - Enforced review-receipt contract in the training gate (FFL-GOV-001).

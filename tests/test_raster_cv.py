@@ -55,6 +55,65 @@ def test_image_only_calibration_recovers_raster_controls_and_whitespace(tmp_path
     assert all(target.review_required for target in targets)
 
 
+def test_raster_choice_cue_ignores_closed_glyphs_inside_title_words(tmp_path):
+    source = tmp_path / "title-glyph-source.pdf"
+    drawing = canvas.Canvas(str(source), pagesize=(612, 792))
+    drawing.setFont("Helvetica-Bold", 18)
+    drawing.drawString(72, 740, "Employment Application")
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 630, "Agree to terms:")
+    drawing.rect(72, 600, 16, 16)
+    drawing.save()
+
+    image_only = tmp_path / "title-glyph-image-only.pdf"
+    source_document = fitz.open(str(source))
+    try:
+        pixmap = source_document[0].get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+        flattened = fitz.open()
+        try:
+            page = flattened.new_page(width=612, height=792)
+            page.insert_image(page.rect, stream=pixmap.tobytes("png"))
+            flattened.save(str(image_only))
+        finally:
+            flattened.close()
+    finally:
+        source_document.close()
+
+    targets = detect_raster_targets(image_only, dpi=150, max_per_page=20)
+
+    assert [target.kind for target in targets] == ["choice"]
+    assert targets[0].label == "Agree to terms:"
+    assert all(target.label != "Checkable option" for target in targets)
+
+
+def test_raster_choice_cue_ignores_unlabeled_stray_noise_shapes(tmp_path):
+    source = tmp_path / "noise-shapes-source.pdf"
+    drawing = canvas.Canvas(str(source), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 10)
+    drawing.drawString(72, 720, "Report page")
+    for x in (120, 160, 200):
+        drawing.rect(x, 500, 12, 16)
+    drawing.save()
+
+    image_only = tmp_path / "noise-shapes-image-only.pdf"
+    source_document = fitz.open(str(source))
+    try:
+        pixmap = source_document[0].get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+        flattened = fitz.open()
+        try:
+            page = flattened.new_page(width=612, height=792)
+            page.insert_image(page.rect, stream=pixmap.tobytes("png"))
+            flattened.save(str(image_only))
+        finally:
+            flattened.close()
+    finally:
+        source_document.close()
+
+    targets = detect_raster_targets(image_only, dpi=150, max_per_page=20)
+
+    assert [target for target in targets if target.kind == "choice"] == []
+
+
 def test_raster_line_geometry_survives_thin_signature_rendering(tmp_path):
     source = tmp_path / "signature-source.pdf"
     drawing = canvas.Canvas(str(source), pagesize=(612, 792))

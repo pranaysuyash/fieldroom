@@ -17,16 +17,20 @@ from typing import Any
 
 import fitz
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pypdf import PdfReader
+from pypdf.generic import (ArrayObject, DictionaryObject, FloatObject,
+                           IndirectObject, NameObject, NullObject, NumberObject)
 
 from datetime import datetime, timezone
 
 from .analysis import analyze
 from .config import positive_int_env
 from .export_pdf import export_editable
-from . import review_diff
+from .extraction import (ENTITY_TYPES, EXTRACTION_SCHEMA, PRESET_NAMES, REVIEW_STATES,
+                         build_export, extract_document, merge_reviews)
+from . import labels_store, review_diff
 from .fill_pdf import fill_editable
 from .manifest import (ManifestValidationError, ReviewManifest, create_manifest,
                        validate_manifest)
@@ -59,6 +63,10 @@ class Session:
     lock: threading.RLock
     created_at: float
     security: dict[str, str]
+    extraction: dict[str, Any] | None = None
+    extraction_reviews: dict[str, dict[str, Any]] | None = None
+    extraction_preset: str | None = None
+    extraction_family: str | None = None
 
 
 SESSIONS: dict[str, Session] = {}
@@ -189,6 +197,17 @@ def _load_session_from_dir(directory: Path) -> Session | None:
     source = directory / "source.pdf"
     if not source.is_file():
         return None
+    try:
+        extraction = json.loads((directory / "extraction.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        extraction = None
+    try:
+        extraction_reviews = json.loads(
+            (directory / "extraction-reviews.json").read_text(encoding="utf-8"))
+        if not isinstance(extraction_reviews, dict):
+            extraction_reviews = {}
+    except (OSError, json.JSONDecodeError):
+        extraction_reviews = {}
     session = Session(
         id=directory.name,
         display_filename=str(meta.get("filename") or "resumed.pdf"),
@@ -197,6 +216,9 @@ def _load_session_from_dir(directory: Path) -> Session | None:
         lock=threading.RLock(), created_at=directory.stat().st_mtime,
         security={"qpdf": "restored-session", "malware_scanner": "restored-session",
                   "active_content": "checked-at-upload"},
+        extraction=extraction, extraction_reviews=extraction_reviews,
+        extraction_preset=meta.get("extraction_preset") or None,
+        extraction_family=meta.get("extraction_family") or None,
     )
     return session
 
@@ -262,12 +284,63 @@ def _cleanup_expired_sessions() -> None:
             continue
 
 
+def _page_reference_set(reader: PdfReader) -> set[tuple[int, int]]:
+    references: set[tuple[int, int]] = set()
+    for page in reader.pages:
+        reference = getattr(page, "indirect_reference", None)
+        if isinstance(reference, IndirectObject):
+            references.add((reference.idnum, reference.generation))
+    return references
+
+
+def _is_local_page_destination(node: Any, page_refs: set[tuple[int, int]]) -> bool:
+    """True only for a direct array that points at a page in this document."""
+    if not isinstance(node, ArrayObject) or not node or len(node) > 5:
+        return False
+    first = node[0]
+    if not isinstance(first, IndirectObject) or (first.idnum, first.generation) not in page_refs:
+        return False
+    return all(isinstance(item, (NameObject, NumberObject, FloatObject, NullObject))
+               for item in node[1:])
+
+
+def _open_action_category(node: Any, page_refs: set[tuple[int, int]]) -> str | None:
+    """Allow only local page-jump open actions; name the category otherwise.
+
+    Allowed shapes: a direct destination array, or an action dictionary with
+    /S /GoTo, an explicit direct local array /D, and no /Next chain. An
+    indirect open action is resolved one level; indirect destinations are
+    rejected without resolving them.
+    """
+    if isinstance(node, IndirectObject):
+        try:
+            node = node.get_object()
+        except Exception:
+            return "open-action"
+        if not isinstance(node, (DictionaryObject, ArrayObject)):
+            return "open-action"
+    if isinstance(node, DictionaryObject):
+        if str(node.get("/S")) == "/JavaScript" or node.get("/JS") is not None:
+            return "javascript"
+        keys = {str(key) for key in node.keys()}
+        if "/Next" in keys or not keys <= {"/S", "/D", "/Type"}:
+            return "open-action"
+        if "/Type" in keys and str(node.get("/Type")) != "/Action":
+            return "open-action"
+        if not isinstance(node.get("/S"), NameObject) or str(node.get("/S")) != "/GoTo":
+            return "open-action"
+        return None if _is_local_page_destination(node.get("/D"), page_refs) else "open-action"
+    if isinstance(node, ArrayObject):
+        return None if _is_local_page_destination(node, page_refs) else "open-action"
+    return "open-action"
+
+
 def _active_content_report(path: Path) -> dict[str, bool]:
     """Detect executable or attached active content without executing anything.
 
     Categories (FFL-SEC-010 quarantine policy): document-level JavaScript,
-    open actions, embedded files, and XFA. Detection only; nothing here runs
-    or extracts the payload.
+    unsafe open actions, embedded files, and XFA. Local page-jump open actions
+    are allowed. Detection only; nothing here runs or extracts the payload.
     """
     reader = PdfReader(str(path), strict=False)
     if reader.is_encrypted:
@@ -278,8 +351,11 @@ def _active_content_report(path: Path) -> dict[str, bool]:
 
     root = _resolve(reader.trailer.get("/Root")) or {}
     report: dict[str, bool] = {}
-    if root.get("/OpenAction") is not None:
-        report["open-action"] = True
+    open_action = root.get("/OpenAction")
+    if open_action is not None:
+        category = _open_action_category(open_action, _page_reference_set(reader))
+        if category:
+            report[category] = True
     names = _resolve(root.get("/Names"))
     if names is not None and names.get("/JavaScript") is not None:
         report["javascript"] = True
@@ -374,6 +450,91 @@ def _render_pages(source: Path, directory: Path) -> list[str]:
     return page_urls
 
 
+def _compute_extraction(session: Session) -> dict[str, Any]:
+    """Run the extraction lane for the session's current preset and family."""
+    try:
+        rules = labels_store.family_rules(session.extraction_family) \
+            if session.extraction_family else []
+        return extract_document(
+            session.source,
+            source_sha256=_sha256(session.source),
+            preset=session.extraction_preset,
+            family=session.extraction_family,
+            family_rules=rules,
+        ).as_dict()
+    except Exception as exc:
+        return {
+            "schema": EXTRACTION_SCHEMA,
+            "source_sha256": _sha256(session.source),
+            "values": [], "pages": [],
+            "backend_status": {
+                "extraction_lane": "failed",
+                "preset": session.extraction_preset or "none",
+                "family": session.extraction_family or "none",
+            },
+            "warnings": [f"Extraction failed: {type(exc).__name__}"],
+            "preset": None,
+            "family": session.extraction_family,
+        }
+
+
+def _persist_extraction(session: Session) -> None:
+    try:
+        (session.directory / "extraction.json").write_text(
+            json.dumps(session.extraction or {}, indent=2) + "\n", encoding="utf-8")
+        temp_path = session.directory / "extraction-reviews.json.tmp"
+        temp_path.write_text(
+            json.dumps(session.extraction_reviews or {}, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8")
+        temp_path.replace(session.directory / "extraction-reviews.json")
+    except OSError:
+        pass
+
+
+def _persist_session_meta(session: Session) -> None:
+    meta = {
+        "filename": session.display_filename,
+        "source_sha256": _sha256(session.source),
+        "extraction_preset": session.extraction_preset,
+        "extraction_family": session.extraction_family,
+    }
+    try:
+        temp_path = session.directory / "session.json.tmp"
+        temp_path.write_text(json.dumps(meta, sort_keys=True) + "\n", encoding="utf-8")
+        temp_path.replace(session.directory / "session.json")
+    except OSError:
+        pass
+
+
+def _ensure_extraction(session: Session) -> dict[str, Any]:
+    """Return the session's extraction payload, computing it once if missing.
+
+    Sessions created before the extraction lane existed have no extraction.json;
+    they are upgraded lazily from their immutable source file.
+    """
+    if session.extraction is None:
+        session.extraction = _compute_extraction(session)
+        try:
+            (session.directory / "extraction.json").write_text(
+                json.dumps(session.extraction, indent=2) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    if session.extraction_reviews is None:
+        try:
+            loaded = json.loads(
+                (session.directory / "extraction-reviews.json").read_text(encoding="utf-8"))
+            session.extraction_reviews = loaded if isinstance(loaded, dict) else {}
+        except (OSError, json.JSONDecodeError):
+            session.extraction_reviews = {}
+    return session.extraction
+
+
+def _extraction_view(session: Session) -> dict[str, Any]:
+    with session.lock:
+        extraction = _ensure_extraction(session)
+        return merge_reviews(extraction, session.extraction_reviews or {})
+
+
 def _payload(session: Session) -> dict[str, Any]:
     report = session.report.as_dict()
     page_urls = [url.replace("{session_id}", session.id)
@@ -392,6 +553,9 @@ def _payload(session: Session) -> dict[str, Any]:
         "signature_observations": report["signature_observations"],
         "audit_log": report["audit_log"],
         "security": session.security,
+        "extraction": _extraction_view(session),
+        "extraction_preset": session.extraction_preset,
+        "extraction_family": session.extraction_family,
     }
 
 
@@ -453,7 +617,8 @@ async def create_session(file: UploadFile = File(...), fresh: bool = False) -> d
     source = directory / "source.pdf"
     source.write_bytes(bytes(data))
     (directory / "session.json").write_text(
-        json.dumps({"filename": filename, "source_sha256": source_sha256}, sort_keys=True) + "\n",
+        json.dumps({"filename": filename, "source_sha256": source_sha256,
+                    "extraction_preset": None, "extraction_family": None}, sort_keys=True) + "\n",
         encoding="utf-8")
     try:
         security = _structural_scan(source)
@@ -479,6 +644,19 @@ async def create_session(file: UploadFile = File(...), fresh: bool = False) -> d
         report = analyze(source, run_cv=True, run_ocr=False)
         (directory / "analysis.json").write_text(
             json.dumps(report.as_dict(), indent=2) + "\n", encoding="utf-8")
+        try:
+            extraction_payload = extract_document(
+                source, source_sha256=report.input.sha256).as_dict()
+        except Exception as exc:
+            extraction_payload = {
+                "schema": EXTRACTION_SCHEMA,
+                "source_sha256": report.input.sha256,
+                "values": [], "pages": [],
+                "backend_status": {"extraction_lane": "failed"},
+                "warnings": [f"Extraction failed: {type(exc).__name__}"],
+            }
+        (directory / "extraction.json").write_text(
+            json.dumps(extraction_payload, indent=2) + "\n", encoding="utf-8")
         editable = directory / "editable.pdf"
         export_editable(source, editable, report.logical_fields)
         _render_pages(source, directory)
@@ -503,6 +681,8 @@ async def create_session(file: UploadFile = File(...), fresh: bool = False) -> d
         lock=threading.RLock(),
         created_at=time.time(),
         security=security,
+        extraction=extraction_payload,
+        extraction_reviews={},
     )
     SESSIONS[session_id] = session
     return _payload(session)
@@ -619,6 +799,286 @@ def review_candidates(session_id: str) -> FileResponse:
         raise HTTPException(status_code=404, detail="no review candidates recorded for this session")
     return FileResponse(candidates_path, media_type="application/x-ndjson",
                         filename=f"review-candidates-{session_id}.jsonl")
+
+
+@app.get("/api/sessions/{session_id}/extraction")
+def get_extraction(session_id: str) -> dict[str, Any]:
+    """Return source-grounded extraction values with separate review state."""
+    session = _session_or_404(session_id)
+    return _extraction_view(session)
+
+
+@app.put("/api/sessions/{session_id}/extraction/review")
+def review_extraction(session_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Record one review decision for one suggested value.
+
+    The original prediction is never overwritten. Accepted, corrected,
+    rejected, and missing states live in a separate review file bound to the
+    document hash through the session source.
+    """
+    session = _session_or_404(session_id)
+    with session.lock:
+        extraction = _ensure_extraction(session)
+        values = {item.get("id"): item for item in extraction.get("values", [])}
+        value_id = payload.get("value_id")
+        if not isinstance(value_id, str) or value_id not in values:
+            raise HTTPException(status_code=404, detail="extracted value not found")
+        state = payload.get("state")
+        if state not in REVIEW_STATES:
+            raise HTTPException(
+                status_code=422,
+                detail=f"state must be one of: {', '.join(REVIEW_STATES)}")
+        review: dict[str, Any] = {
+            "state": state,
+            "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "reviewer": _reviewer_identity(),
+        }
+        if state == "corrected":
+            value = payload.get("value")
+            if not isinstance(value, str) or not value.strip():
+                raise HTTPException(
+                    status_code=422,
+                    detail="corrected state requires a non-empty value string")
+            if len(value) > 4000:
+                raise HTTPException(status_code=422, detail="corrected value is too long")
+            review["value"] = value.strip()
+        elif payload.get("value") not in (None, ""):
+            raise HTTPException(
+                status_code=422, detail="value is only valid for the corrected state")
+        entity_type = payload.get("entity_type")
+        if entity_type is not None:
+            if entity_type not in ENTITY_TYPES:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"entity_type must be one of: {', '.join(ENTITY_TYPES)}")
+            if entity_type != values[value_id].get("entity_type"):
+                review["entity_type"] = entity_type
+        reviews = dict(session.extraction_reviews or {})
+        reviews[value_id] = review
+        session.extraction_reviews = reviews
+        temp_path = session.directory / "extraction-reviews.json.tmp"
+        temp_path.write_text(json.dumps(reviews, indent=2, sort_keys=True) + "\n",
+                             encoding="utf-8")
+        temp_path.replace(session.directory / "extraction-reviews.json")
+        return merge_reviews(extraction, reviews)
+
+
+@app.get("/api/sessions/{session_id}/extraction/export")
+def export_extraction(session_id: str) -> Response:
+    """Versioned JSON export of all suggested values with review provenance."""
+    session = _session_or_404(session_id)
+    with session.lock:
+        extraction = _ensure_extraction(session)
+        payload = build_export(
+            extraction, session.extraction_reviews or {},
+            session_id=session_id,
+            generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        )
+    return Response(
+        content=json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="extraction-{session_id}.json"'},
+    )
+
+
+@app.put("/api/sessions/{session_id}/extraction/settings")
+def update_extraction_settings(session_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Set the scalar preset and/or document family and recompute suggestions.
+
+    Review decisions for values that survive the recompute are kept; decisions
+    for removed value IDs are dropped explicitly instead of pointing at stale
+    suggestions. Family rules come only from saved, family-scoped examples.
+    """
+    session = _session_or_404(session_id)
+    with session.lock:
+        preset = payload.get("preset", session.extraction_preset)
+        if preset in ("", None):
+            preset = None
+        if preset is not None and preset not in PRESET_NAMES:
+            raise HTTPException(
+                status_code=422,
+                detail=f"preset must be none or one of: {', '.join(PRESET_NAMES)}")
+        family = payload.get("family", session.extraction_family)
+        if family is None or (isinstance(family, str) and not family.strip()):
+            family = None
+        elif not isinstance(family, str) or len(family.strip()) > 80:
+            raise HTTPException(
+                status_code=422,
+                detail="family must be a string of at most 80 characters")
+        else:
+            family = family.strip()
+        session.extraction_preset = preset
+        session.extraction_family = family
+        extraction = _compute_extraction(session)
+        new_ids = {item.get("id") for item in extraction.get("values", [])}
+        old_reviews = session.extraction_reviews or {}
+        session.extraction_reviews = {
+            value_id: review for value_id, review in old_reviews.items()
+            if value_id in new_ids
+        }
+        session.extraction = extraction
+        _persist_extraction(session)
+        _persist_session_meta(session)
+        return merge_reviews(extraction, session.extraction_reviews)
+
+
+@app.get("/api/sessions/{session_id}/extraction/export.csv")
+def export_extraction_csv(session_id: str) -> Response:
+    """Flat CSV of accepted or corrected values only. JSON remains canonical."""
+    import csv
+    import io
+
+    session = _session_or_404(session_id)
+    with session.lock:
+        extraction = _ensure_extraction(session)
+        payload = build_export(
+            extraction, session.extraction_reviews or {},
+            session_id=session_id,
+            generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        )
+    columns = [
+        "session_id", "source_sha256", "value_id", "entity_type", "label", "raw_text",
+        "normalized_value", "final_value", "page", "bbox_x", "bbox_y", "bbox_width",
+        "bbox_height", "source", "method", "review_state", "reviewer", "reviewed_at",
+    ]
+
+    def _safe_cell(value: Any) -> str:
+        text = "" if value is None else str(value)
+        if text.startswith(("=", "+", "-", "@")):
+            return "'" + text
+        return text
+
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=columns, lineterminator="\n")
+    writer.writeheader()
+    for item in payload["values"]:
+        if item["review_state"] not in {"accepted", "corrected"}:
+            continue
+        bbox = item.get("bbox") or {}
+        writer.writerow({key: _safe_cell(value) for key, value in {
+            "session_id": session_id,
+            "source_sha256": payload.get("source_sha256"),
+            "value_id": item.get("id"),
+            "entity_type": item.get("entity_type"),
+            "label": item.get("label"),
+            "raw_text": item.get("raw_text"),
+            "normalized_value": item.get("normalized_value"),
+            "final_value": item.get("final_value"),
+            "page": item.get("page"),
+            "bbox_x": bbox.get("x"),
+            "bbox_y": bbox.get("y"),
+            "bbox_width": bbox.get("width"),
+            "bbox_height": bbox.get("height"),
+            "source": item.get("source"),
+            "method": item.get("method"),
+            "review_state": item.get("review_state"),
+            "reviewer": item.get("reviewer"),
+            "reviewed_at": item.get("reviewed_at"),
+        }.items()})
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="extraction-{session_id}.csv"'},
+    )
+
+
+@app.get("/api/extraction-labels")
+def get_extraction_labels() -> dict[str, Any]:
+    """List locally saved, approved extraction examples."""
+    examples = labels_store.list_examples()
+    return {
+        "schema": labels_store.LABELS_SCHEMA,
+        "storage": "local-app-data",
+        "count": len(examples),
+        "families": labels_store.families(),
+        "examples": examples,
+    }
+
+
+@app.post("/api/extraction-labels")
+def create_extraction_label(payload: dict[str, Any]) -> dict[str, Any]:
+    """Save one approved example from a reviewed value or a manual region."""
+    session_id = payload.get("session_id")
+    if not isinstance(session_id, str):
+        raise HTTPException(status_code=422, detail="session_id is required")
+    session = _session_or_404(session_id)
+    with session.lock:
+        extraction = _ensure_extraction(session)
+        value_id = payload.get("value_id")
+        if value_id is not None:
+            if not isinstance(value_id, str):
+                raise HTTPException(status_code=422, detail="value_id must be a string")
+            merged = merge_reviews(extraction, session.extraction_reviews or {})
+            value = next((item for item in merged.get("values", [])
+                          if item.get("id") == value_id), None)
+            if value is None:
+                raise HTTPException(status_code=404, detail="extracted value not found")
+            state = value.get("review_state")
+            if state not in {"accepted", "corrected"}:
+                raise HTTPException(
+                    status_code=409,
+                    detail="accept or correct this value before saving it as an example")
+            approved_value = (value.get("review_value") if state == "corrected"
+                              else value.get("final_value"))
+            if not approved_value:
+                raise HTTPException(status_code=422, detail="value has no approved text to save")
+            record_payload = {
+                "source_sha256": extraction.get("source_sha256"),
+                "document_family": payload.get("family"),
+                "scope": payload.get("scope"),
+                "entity_type": value.get("review_entity_type") or value.get("entity_type"),
+                "label": value.get("label") or "",
+                "predicted_raw": value.get("raw_text") or "",
+                "predicted_normalized": value.get("normalized_value"),
+                "approved_value": approved_value,
+                "corrected": state == "corrected",
+                "page": value.get("page", 1),
+                "bbox": value.get("bbox"),
+                "source": value.get("source", "native_text"),
+                "method": value.get("method") or "",
+            }
+        else:
+            record_payload = {
+                "source_sha256": extraction.get("source_sha256"),
+                "document_family": payload.get("family"),
+                "scope": payload.get("scope"),
+                "entity_type": payload.get("entity_type"),
+                "label": payload.get("label") or "",
+                "predicted_raw": "",
+                "predicted_normalized": None,
+                "approved_value": payload.get("approved_value"),
+                "corrected": False,
+                "page": payload.get("page", 1),
+                "bbox": payload.get("bbox"),
+                "source": "manual",
+                "method": payload.get("method") or "manual.region.v1",
+            }
+        try:
+            record = labels_store.save_example(record_payload, reviewer=_reviewer_identity())
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "schema": labels_store.LABELS_SCHEMA,
+            "example": record,
+            "count": len(labels_store.list_examples()),
+        }
+
+
+@app.delete("/api/extraction-labels/{example_id}")
+def delete_extraction_label(example_id: str) -> dict[str, Any]:
+    if not labels_store.delete_example(example_id):
+        raise HTTPException(status_code=404, detail="example not found")
+    return {"deleted": True, "id": example_id, "count": len(labels_store.list_examples())}
+
+
+@app.get("/api/extraction-labels/export")
+def export_extraction_labels() -> Response:
+    payload = labels_store.export_examples()
+    return Response(
+        content=json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+        media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="extraction-labels.json"'},
+    )
 
 
 @app.get("/api/sessions/{session_id}/pages/{page_number}.png")

@@ -29,9 +29,19 @@ recorded in the shared audit ledger before the operator sees it.
 5. **Active-content quarantine (422, kind `upload-quarantined`).** Presence
    (detection only — nothing is executed or extracted) of any of:
    - document-level JavaScript (`/Names /JavaScript`)
-   - open actions (`/OpenAction`)
    - embedded files (`/Names /EmbeddedFiles`)
    - XFA (`/AcroForm /XFA`)
+   - unsafe open actions (`/OpenAction`): every open action is quarantined
+     except a local page jump. Allowed shapes are a direct destination
+     array, or an action dictionary with `/S /GoTo`, a direct explicit
+     local array `/D` that points at a page in the document, no `/Next`
+     key, and only `/S`, `/D`, and optional `/Type /Action` keys. An
+     indirect `/OpenAction` reference is resolved one level before this
+     check; destinations must still be direct arrays. JavaScript inside an
+     open action is reported as `javascript`; all other rejected open
+     actions are reported as `open-action`. Still blocked: scripts, `/URI`,
+     `/Launch`, `/GoToR`, `/Named`, `/SubmitForm`, other action types,
+     `/Next` chains, and named, string, integer, or indirect destinations.
    The detail message names the categories found. XFA is quarantined
    deliberately even though AcroForm coexistence is a known open question
    (FFL-NAT-003): until a coexistence fixture proves safe handling, fail-closed

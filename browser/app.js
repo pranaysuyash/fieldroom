@@ -8,7 +8,7 @@ const FIELD_TYPES = {
   composite: { label: "Group", icon: "＋", description: "A grouped or multi-part area with coordinated answers." },
 };
 const FILTERS = [{ key: "all", label: "All" }, ...Object.entries(FIELD_TYPES).map(([key, type]) => ({ key, label: type.label })), { key: "review", label: "Review" }, { key: "rejected", label: "Rejected" }];
-const state = { session: null, target: null, page: 1, zoom: 1, values: {}, filter: "all", searchQuery: "", sortMode: "document", showAllLabels: false, drawMode: false, drag: null, lastFile: null, saveChain: Promise.resolve(), justMoved: false, manifestRevision: 0 };
+const state = { session: null, target: null, page: 1, zoom: 1, values: {}, filter: "all", searchQuery: "", sortMode: "document", showAllLabels: false, drawMode: false, drag: null, lastFile: null, saveChain: Promise.resolve(), justMoved: false, manifestRevision: 0, view: "fields", extractFilter: "all", selectedValueId: null, labels: { examples: [], families: [] }, labelRegionMode: false, regionDraft: null };
 const $ = (id) => document.getElementById(id);
 
 function normalizedKind(target) { return FIELD_TYPES[target.kind] ? target.kind : "composite"; }
@@ -186,11 +186,461 @@ function matchesSearch(target) {
 }
 function filteredTargets() { const source = state.filter === "rejected" ? state.session.targets.filter((target) => target.status === "rejected") : activeTargets(); const matched = source.filter((target) => (state.filter === "all" || state.filter === "rejected" || (state.filter === "review" ? !isReviewed(target) : normalizedKind(target) === state.filter)) && matchesSearch(target)); if (state.sortMode !== "confidence") return matched; return [...matched].sort((a, b) => (a.confidence - b.confidence) || String(a.id).localeCompare(String(b.id))); }
 function renderFieldList() { const root = $("field-list"); if (!root || !state.session) return; root.replaceChildren(); const targets = filteredTargets(); if (!targets.length) { if (state.filter === "all" && !state.searchQuery.trim() && activeTargets().length === 0) { const empty = document.createElement("div"); empty.className = "field-list-empty no-targets"; const title = document.createElement("strong"); title.textContent = "No editable targets found"; const copy = document.createElement("span"); copy.textContent = "This document may be flat, scanned, or simply have no form affordances. Draw one manually to begin."; const action = document.createElement("button"); action.type = "button"; action.className = "secondary-button"; action.textContent = "＋ Draw a field manually"; action.addEventListener("click", () => setDrawMode(true)); empty.append(title, copy, action); root.append(empty); return; } const empty = document.createElement("p"); empty.className = "field-list-empty"; empty.textContent = state.searchQuery.trim() ? "No fields match your search." : state.filter === "review" ? "Everything is reviewed." : state.filter === "rejected" ? "No rejected targets." : "No fields of this type."; root.append(empty); return; } targets.forEach((target) => { const type = fieldType(target); const kind = normalizedKind(target); const button = document.createElement("button"); button.className = "field-row"; button.classList.toggle("selected", state.target?.id === target.id); button.classList.toggle("needs-review", !isReviewed(target) && target.status !== "rejected"); button.classList.toggle("rejected", target.status === "rejected"); button.setAttribute("aria-label", `${type.label}: ${target.label}, page ${target.page}`); const icon = document.createElement("span"); icon.className = `type-icon type-${kind}`; icon.textContent = type.icon; const copy = document.createElement("span"); copy.className = "field-row-copy"; const strong = document.createElement("strong"); strong.textContent = target.label; const small = document.createElement("small"); small.textContent = `Page ${target.page} · ${type.label}${type.subtype ? ` · ${type.subtype}` : ""}`; copy.append(strong, small); const status = document.createElement("span"); status.className = "field-row-status"; status.textContent = target.status === "rejected" ? "Rejected" : isReviewed(target) ? "Reviewed" : "Review"; button.append(icon, copy, status); button.addEventListener("click", () => selectTarget(target)); root.append(button); }); }
-function renderPages() { const list = $("page-list"); list.replaceChildren(); state.session.pages.forEach((page) => { const pageTargets = activeTargets().filter((t) => t.page === page.number); const unreviewed = pageTargets.filter((t) => !isReviewed(t)).length; const button = document.createElement("button"); button.className = "page-thumb"; button.classList.toggle("active", page.number === state.page); const image = document.createElement("img"); image.src = page.image_url; image.alt = ""; const copy = document.createElement("span"); copy.className = "page-thumb-copy"; const label = document.createElement("span"); label.textContent = `Page ${page.number}`; const meta = document.createElement("small"); meta.textContent = pageTargets.length ? `${pageTargets.length} field${pageTargets.length === 1 ? "" : "s"} · ${unreviewed ? `${unreviewed} to review` : "all reviewed"}` : "No fields"; copy.append(label, meta); button.append(image, copy); button.addEventListener("click", () => { state.page = page.number; renderPages(); renderCanvas(); }); list.append(button); }); }
+const EXTRACT_TYPES = ["date", "amount", "email", "phone", "tax_id", "invoice_number", "receipt_number", "reference_id", "name", "text"];
+const EXTRACT_STATE_LABELS = { suggested: "Suggested", accepted: "Accepted", corrected: "Corrected", rejected: "Rejected", missing: "Not found" };
+function extractValues() { return state.session?.extraction?.values || []; }
+function extractValueById(valueId) { return extractValues().find((value) => value.id === valueId) || null; }
+function selectedExtractValue() { return extractValueById(state.selectedValueId); }
+function fetchLabels() {
+  return fetch("/api/extraction-labels").then((response) => response.json()).then((data) => {
+    state.labels = { examples: data.examples || [], families: data.families || [] };
+    renderExtractionExamples();
+  }).catch(() => {});
+}
+function applyExtractionSettings() {
+  if (!state.session) return;
+  const preset = $("extract-preset")?.value || null;
+  const family = $("extract-family")?.value.trim() || null;
+  fetch(`/api/sessions/${state.session.session_id}/extraction/settings`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preset, family }) })
+    .then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Could not apply extraction settings"); state.session.extraction = data; state.session.extraction_preset = preset; state.session.extraction_family = family; if (!extractValueById(state.selectedValueId)) state.selectedValueId = null; const types = new Set(["all", ...extractValues().map((value) => value.entity_type)]); if (!types.has(state.extractFilter)) state.extractFilter = "all"; renderExtractionUI(); renderPages(); renderCanvas(); showToast("Extraction settings applied."); })
+    .catch((error) => showToast(error.message));
+}
+function saveExtractionExample() {
+  const value = selectedExtractValue();
+  if (!value || !state.session) return;
+  const family = $("extract-family")?.value.trim() || "";
+  const scope = $("extract-example-scope")?.value || "document";
+  if (!family) { showToast("Set a document family before saving an example."); $("extract-family")?.focus(); return; }
+  if (!["accepted", "corrected"].includes(value.review_state)) { showToast("Accept or correct this value before saving it as an example."); return; }
+  fetch("/api/extraction-labels", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: state.session.session_id, value_id: value.id, family, scope }) })
+    .then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Could not save example"); return fetchLabels().then(() => showToast("Example saved locally.")); })
+    .catch((error) => showToast(error.message));
+}
+function deleteExtractionExample(exampleId) {
+  fetch(`/api/extraction-labels/${exampleId}`, { method: "DELETE" })
+    .then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Could not delete example"); await fetchLabels(); showToast("Example deleted."); })
+    .catch((error) => showToast(error.message));
+}
+function renderExtractionSettings() {
+  const preset = $("extract-preset");
+  const family = $("extract-family");
+  if (preset) preset.value = state.session?.extraction?.preset?.name || "";
+  if (family && document.activeElement !== family) family.value = state.session?.extraction_family || "";
+}
+function renderPresetFields() {
+  const root = $("extract-preset-fields");
+  if (!root) return;
+  const preset = state.session?.extraction?.preset;
+  root.replaceChildren();
+  root.classList.toggle("hidden", !preset);
+  if (!preset) return;
+  const heading = document.createElement("div");
+  heading.className = "eyebrow";
+  heading.textContent = `Preset · ${preset.label || preset.name}`;
+  root.append(heading);
+  (preset.fields || []).forEach((field) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `preset-row status-${field.status}`;
+    const copy = document.createElement("span");
+    copy.className = "preset-row-copy";
+    const strong = document.createElement("strong");
+    strong.textContent = field.label;
+    const small = document.createElement("small");
+    const resolved = (field.value_ids || []).map((id) => extractValueById(id)).filter(Boolean);
+    small.textContent = resolved.length ? resolved.map((value) => value.final_value ?? value.raw_text).join(" · ") : field.reason;
+    copy.append(strong, small);
+    const chip = document.createElement("span");
+    chip.className = `preset-state ${field.status.replaceAll("_", "-")}`;
+    chip.textContent = field.status === "not_found" ? "Not found" : field.status === "ambiguous" ? "Multiple" : "Found";
+    button.append(copy, chip);
+    if (resolved.length) {
+      button.title = field.status === "ambiguous" ? "Multiple candidates; review each value chip" : "Select this value";
+      button.addEventListener("click", () => {
+        const value = resolved[0];
+        state.selectedValueId = value.id;
+        state.page = value.page;
+        renderPages();
+        renderExtractionUI();
+        renderCanvas();
+      });
+    } else {
+      button.disabled = true;
+    }
+    root.append(button);
+  });
+}
+function renderLineItems() {
+  const root = $("extract-line-items");
+  if (!root) return;
+  const items = state.session?.extraction?.line_items || [];
+  root.replaceChildren();
+  root.classList.toggle("hidden", !items.length);
+  if (!items.length) return;
+  const heading = document.createElement("div");
+  heading.className = "eyebrow";
+  heading.textContent = `Line items · ${items.length}`;
+  root.append(heading);
+  items.forEach((item, index) => {
+    const row = document.createElement("div");
+    row.className = "line-item-row";
+    const copy = document.createElement("span");
+    copy.className = "line-item-copy";
+    const strong = document.createElement("strong");
+    strong.textContent = item.description || `Item ${index + 1}`;
+    const small = document.createElement("small");
+    small.textContent = [item.quantity ? `Qty ${item.quantity}` : null, item.unit_price ? `Rate ${item.unit_price}` : null, item.amount ? `Amount ${item.amount}` : null].filter(Boolean).join(" · ");
+    copy.append(strong, small);
+    row.append(copy);
+    root.append(row);
+  });
+}
+function setLabelRegionMode(enabled) {
+  state.labelRegionMode = Boolean(enabled);
+  state.regionDraft = null;
+  $("extract-label-region")?.classList.toggle("active", state.labelRegionMode);
+  $("extract-label-region")?.setAttribute("aria-pressed", String(state.labelRegionMode));
+  $("region-preview")?.remove();
+  if (state.labelRegionMode) {
+    if (state.view !== "extract") setView("extract");
+    $("canvas-status").textContent = "Drag a rectangle around the text you want to label. Press Label a region again or Esc to cancel.";
+  } else {
+    $("canvas-status").textContent = state.view === "extract" ? "Select a value chip or draw a region to label." : "Select a highlighted region to type directly on the page.";
+    $("manual-label-form")?.classList.add("hidden");
+  }
+}
+function openManualLabelForm(box) {
+  const root = $("manual-label-form");
+  if (!root || !state.session) return;
+  root.replaceChildren();
+  root.classList.remove("hidden");
+  const heading = document.createElement("div");
+  heading.className = "eyebrow";
+  heading.textContent = `Label this region · page ${state.page}`;
+  const labelInput = document.createElement("input");
+  labelInput.id = "manual-label-input";
+  labelInput.className = "control-input";
+  labelInput.type = "text";
+  labelInput.maxLength = 120;
+  labelInput.placeholder = "Label text, e.g. Voucher ID";
+  const valueInput = document.createElement("input");
+  valueInput.id = "manual-value-input";
+  valueInput.className = "control-input";
+  valueInput.type = "text";
+  valueInput.maxLength = 4000;
+  valueInput.placeholder = "Approved value";
+  const typeSelect = document.createElement("select");
+  typeSelect.id = "manual-entity-select";
+  typeSelect.className = "control-input";
+  EXTRACT_TYPES.forEach((type) => {
+    const option = document.createElement("option");
+    option.value = type;
+    option.textContent = extractTypeLabel(type);
+    typeSelect.append(option);
+  });
+  const scopeSelect = document.createElement("select");
+  scopeSelect.id = "manual-scope-select";
+  scopeSelect.className = "control-input";
+  [["document", "This document only"], ["family", "This document family"]].forEach(([key, text]) => {
+    const option = document.createElement("option");
+    option.value = key;
+    option.textContent = text;
+    scopeSelect.append(option);
+  });
+  const actions = document.createElement("div");
+  actions.className = "extract-detail-actions";
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "secondary-button";
+  save.id = "manual-label-save";
+  save.textContent = "Save example";
+  save.addEventListener("click", () => saveManualLabel(box, labelInput.value, valueInput.value, typeSelect.value, scopeSelect.value));
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "ghost-button";
+  cancel.textContent = "Cancel";
+  cancel.addEventListener("click", () => { root.classList.add("hidden"); root.replaceChildren(); });
+  actions.append(save, cancel);
+  root.append(heading, labelInput, valueInput, typeSelect, scopeSelect, actions);
+  labelInput.focus();
+}
+function saveManualLabel(box, rawLabel, rawValue, entityType, scope) {
+  if (!state.session) return;
+  const label = rawLabel.trim();
+  const value = rawValue.trim();
+  const family = $("extract-family")?.value.trim() || "";
+  if (!label) { showToast("Enter the label text for this region."); return; }
+  if (!value) { showToast("Enter the value for this region."); return; }
+  if (!family) { showToast("Set a document family before saving an example."); $("extract-family")?.focus(); return; }
+  fetch("/api/extraction-labels", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      session_id: state.session.session_id,
+      family,
+      scope,
+      label,
+      approved_value: value,
+      entity_type: entityType,
+      page: state.page,
+      bbox: box,
+    }),
+  }).then(async (response) => {
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Could not save example");
+    const form = $("manual-label-form");
+    form?.classList.add("hidden");
+    form?.replaceChildren();
+    setLabelRegionMode(false);
+    await fetchLabels();
+    showToast(scope === "family" ? "Family example saved. Applying settings." : "Example saved locally.");
+    if (scope === "family") applyExtractionSettings();
+  }).catch((error) => showToast(error.message));
+}
+function renderExtractionExamples() {
+  const root = $("extract-examples-list");
+  if (!root) return;
+  root.replaceChildren();
+  const examples = state.labels?.examples || [];
+  if (!examples.length) {
+    const empty = document.createElement("span");
+    empty.className = "extract-examples-empty";
+    empty.textContent = "No saved examples yet. Accept a value, set a family, and save it.";
+    root.append(empty);
+    return;
+  }
+  examples.slice().reverse().forEach((example) => {
+    const row = document.createElement("div");
+    row.className = "extract-example-row";
+    const copy = document.createElement("span");
+    copy.className = "extract-example-copy";
+    const strong = document.createElement("strong");
+    strong.textContent = `${example.entity_type.replaceAll("_", " ")}: ${example.approved_value}`;
+    const small = document.createElement("small");
+    small.textContent = `${example.document_family} · ${example.scope === "family" ? "applies to family" : "this document only"}${example.label ? ` · label "${example.label}"` : ""}`;
+    copy.append(strong, small);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "extract-example-delete";
+    remove.textContent = "Delete";
+    remove.setAttribute("aria-label", `Delete example ${example.approved_value}`);
+    remove.addEventListener("click", () => deleteExtractionExample(example.id));
+    row.append(copy, remove);
+    root.append(row);
+  });
+}
+function extractTypeLabel(type) { return String(type || "value").replaceAll("_", " "); }
+function extractDisplayValue(value) { if (value.review_state === "missing") return "Not found in document"; if (value.review_state === "rejected") return value.raw_text; return value.final_value ?? value.raw_text; }
+function applyViewVisibility() {
+  const extract = state.view === "extract";
+  $("fields-view")?.classList.toggle("hidden", extract);
+  $("extract-view")?.classList.toggle("hidden", !extract);
+  $("target-layer")?.classList.toggle("hidden", extract);
+  $("inline-editor-layer")?.classList.toggle("hidden", extract);
+  $("extraction-layer")?.classList.toggle("hidden", !extract);
+  $("view-fields-tab")?.classList.toggle("active", !extract);
+  $("view-extract-tab")?.classList.toggle("active", extract);
+  $("view-fields-tab")?.setAttribute("aria-selected", String(!extract));
+  $("view-extract-tab")?.setAttribute("aria-selected", String(extract));
+}
+function setView(view) { state.view = view === "extract" ? "extract" : "fields"; renderExtractionUI(); renderCanvas(); }
+async function reviewExtractionValue(valueId, decision) {
+  if (!state.session) return;
+  try {
+    const response = await fetch(`/api/sessions/${state.session.session_id}/extraction/review`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value_id: valueId, ...decision }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Could not save extraction review");
+    state.session.extraction = data;
+    renderExtractionUI();
+    renderPages();
+    renderCanvas();
+    showToast("Saved value review.");
+  } catch (error) { showToast(error.message); }
+}
+function copyExtractValue() {
+  const value = selectedExtractValue();
+  if (!value) return;
+  const text = value.review_state === "corrected" ? (value.review_value || "") : (value.final_value ?? value.raw_text ?? "");
+  if (!text) { showToast("This value has no text to copy."); return; }
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => showToast("Copied value.")).catch(() => showToast("Could not copy value."));
+  else showToast("Clipboard is not available.");
+}
+function renderExtractionFilters() {
+  const root = $("extract-filters");
+  if (!root) return;
+  root.replaceChildren();
+  const types = ["all", ...new Set(extractValues().map((value) => value.entity_type))];
+  types.forEach((type) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "filter-button";
+    button.textContent = type === "all" ? "All" : extractTypeLabel(type);
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", String(state.extractFilter === type));
+    button.classList.toggle("active", state.extractFilter === type);
+    button.addEventListener("click", () => { state.extractFilter = type; renderExtractionUI(); });
+    root.append(button);
+  });
+}
+function renderExtractDetail() {
+  const root = $("extract-detail");
+  if (!root) return;
+  const value = selectedExtractValue();
+  if (!value) { root.classList.add("hidden"); root.replaceChildren(); return; }
+  root.classList.remove("hidden");
+  root.replaceChildren();
+  const head = document.createElement("div");
+  head.className = "extract-detail-head";
+  const title = document.createElement("strong");
+  title.textContent = `${extractTypeLabel(value.entity_type)} · page ${value.page}`;
+  const stateChip = document.createElement("span");
+  stateChip.className = `extract-state state-${value.review_state}`;
+  stateChip.textContent = EXTRACT_STATE_LABELS[value.review_state] || value.review_state;
+  head.append(title, stateChip);
+  const meta = document.createElement("div");
+  meta.className = "extract-meta";
+  [["Raw text", value.raw_text || "—"], ["Normalized", value.normalized_value || "—"], ["Source", value.source === "ocr" ? "OCR" : "Page text"], ["Method", value.method]].forEach(([name, text]) => {
+    const row = document.createElement("div");
+    const label = document.createElement("span");
+    label.textContent = name;
+    const strong = document.createElement("strong");
+    strong.textContent = text;
+    row.append(label, strong);
+    meta.append(row);
+  });
+  const valueLabel = document.createElement("label");
+  valueLabel.className = "control-label";
+  valueLabel.textContent = "Value shown to you";
+  const input = document.createElement("input");
+  input.id = "extract-value-input";
+  input.className = "control-input";
+  input.type = "text";
+  input.maxLength = 4000;
+  input.value = value.review_state === "corrected" ? (value.review_value ?? "") : (value.final_value ?? value.raw_text ?? "");
+  const typeLabel = document.createElement("label");
+  typeLabel.className = "control-label";
+  typeLabel.textContent = "Value type";
+  const select = document.createElement("select");
+  select.id = "extract-type-select";
+  select.className = "control-input";
+  [...new Set([value.entity_type, ...EXTRACT_TYPES])].forEach((type) => {
+    const option = document.createElement("option");
+    option.value = type;
+    option.textContent = extractTypeLabel(type);
+    option.selected = type === (value.review_entity_type || value.entity_type);
+    select.append(option);
+  });
+  const actions = document.createElement("div");
+  actions.className = "extract-detail-actions";
+  const makeButton = (text, className, handler) => { const button = document.createElement("button"); button.type = "button"; button.className = className; button.textContent = text; button.addEventListener("click", handler); return button; };
+  actions.append(
+    makeButton("Accept", "secondary-button", () => reviewExtractionValue(value.id, { state: "accepted", entity_type: select.value })),
+    makeButton("Save correction", "secondary-button", () => { const corrected = input.value.trim(); if (!corrected) { showToast("Enter a corrected value first."); return; } reviewExtractionValue(value.id, { state: "corrected", value: corrected, entity_type: select.value }); }),
+    makeButton("Reject", "ghost-button", () => reviewExtractionValue(value.id, { state: "rejected", entity_type: select.value })),
+    makeButton("Not found", "ghost-button", () => reviewExtractionValue(value.id, { state: "missing", entity_type: select.value })),
+    makeButton("Copy value", "ghost-button", copyExtractValue),
+  );
+  root.append(head, meta, valueLabel, input, typeLabel, select, actions);
+  if (value.review_state === "accepted" || value.review_state === "corrected") {
+    const exampleActions = document.createElement("div");
+    exampleActions.className = "extract-example-actions";
+    const scope = document.createElement("select");
+    scope.id = "extract-example-scope";
+    scope.className = "control-input";
+    scope.setAttribute("aria-label", "Example apply scope");
+    [["document", "This document only"], ["family", "This document family"]].forEach(([valueKey, text]) => { const option = document.createElement("option"); option.value = valueKey; option.textContent = text; scope.append(option); });
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "secondary-button";
+    save.textContent = "Save example";
+    save.title = "Save this approved value locally for this document or family";
+    save.addEventListener("click", saveExtractionExample);
+    exampleActions.append(scope, save);
+    root.append(exampleActions);
+  }
+}
+function renderExtractionList() {
+  const root = $("extract-list");
+  if (!root || !state.session) return;
+  root.replaceChildren();
+  const all = extractValues();
+  const values = state.extractFilter === "all" ? all : all.filter((value) => value.entity_type === state.extractFilter);
+  if (!values.length) {
+    const empty = document.createElement("p");
+    empty.className = "field-list-empty";
+    empty.textContent = all.length ? "No values of this type." : "No suggested values found in this document's text layer.";
+    root.append(empty);
+    return;
+  }
+  values.forEach((value) => {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = `extract-row state-${value.review_state}`;
+    row.classList.toggle("selected", state.selectedValueId === value.id);
+    row.setAttribute("aria-label", `${extractTypeLabel(value.entity_type)}: ${value.final_value ?? value.raw_text}, page ${value.page}, ${EXTRACT_STATE_LABELS[value.review_state] || value.review_state}`);
+    const badge = document.createElement("span");
+    badge.className = "extract-type";
+    badge.textContent = extractTypeLabel(value.entity_type);
+    const copy = document.createElement("span");
+    copy.className = "extract-row-copy";
+    const strong = document.createElement("strong");
+    strong.textContent = extractDisplayValue(value);
+    const small = document.createElement("small");
+    small.textContent = `Page ${value.page} · ${EXTRACT_STATE_LABELS[value.review_state] || value.review_state}`;
+    copy.append(strong, small);
+    row.append(badge, copy);
+    row.addEventListener("click", () => { state.selectedValueId = value.id; state.page = value.page; renderPages(); renderExtractionUI(); renderCanvas(); });
+    root.append(row);
+  });
+}
+function renderExtractionOverlays() {
+  const layer = $("extraction-layer");
+  if (!layer || !state.session) return;
+  layer.replaceChildren();
+  if (state.view !== "extract") return;
+  const { x: scaleX, y: scaleY } = pageScale();
+  extractValues().filter((value) => value.page === state.page).forEach((value) => {
+    const box = document.createElement("button");
+    box.type = "button";
+    box.className = `extract-box state-${value.review_state}`;
+    box.classList.toggle("selected", state.selectedValueId === value.id);
+    box.title = `${extractTypeLabel(value.entity_type)}: ${value.final_value ?? value.raw_text}`;
+    box.setAttribute("aria-label", `${extractTypeLabel(value.entity_type)}: ${value.final_value ?? value.raw_text}`);
+    applyValueBox(box, value.bbox, scaleX, scaleY);
+    const label = document.createElement("span");
+    label.className = "extract-box-label";
+    label.textContent = `${extractTypeLabel(value.entity_type)} · ${value.final_value ?? value.raw_text}`;
+    box.append(label);
+    box.addEventListener("click", () => { state.selectedValueId = value.id; renderExtractionUI(); renderCanvas(); });
+    layer.append(box);
+  });
+}
+function renderExtractionUI() {
+  if (!state.session) return;
+  applyViewVisibility();
+  const values = extractValues();
+  const count = $("extract-count");
+  if (count) count.textContent = values.length;
+  const link = $("extraction-export-link");
+  if (link && state.session.session_id) link.href = `/api/sessions/${state.session.session_id}/extraction/export`;
+  const csvLink = $("extraction-csv-link");
+  if (csvLink && state.session.session_id) csvLink.href = `/api/sessions/${state.session.session_id}/extraction/export.csv`;
+  renderExtractionSettings();
+  renderPresetFields();
+  renderLineItems();
+  renderExtractionExamples();
+  renderExtractionFilters();
+  renderExtractionList();
+  renderExtractDetail();
+  renderExtractionOverlays();
+}
 
-function pageScale() { const image = $("page-image"); const size = state.session.input.page_sizes[state.page - 1]; return { x: (image.clientWidth || image.naturalWidth || size.width) / size.width, y: (image.clientHeight || image.naturalHeight || size.height) / size.height }; }
+function renderPages() { const list = $("page-list"); list.replaceChildren(); state.session.pages.forEach((page) => { const pageTargets = activeTargets().filter((t) => t.page === page.number); const unreviewed = pageTargets.filter((t) => !isReviewed(t)).length; const pageValues = extractValues().filter((value) => value.page === page.number).length; const button = document.createElement("button"); button.className = "page-thumb"; button.classList.toggle("active", page.number === state.page); const image = document.createElement("img"); image.src = page.image_url; image.alt = ""; const copy = document.createElement("span"); copy.className = "page-thumb-copy"; const label = document.createElement("span"); label.textContent = `Page ${page.number}`; const meta = document.createElement("small"); meta.textContent = [pageTargets.length ? `${pageTargets.length} field${pageTargets.length === 1 ? "" : "s"} · ${unreviewed ? `${unreviewed} to review` : "all reviewed"}` : "No fields", pageValues ? `${pageValues} value${pageValues === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · "); copy.append(label, meta); button.append(image, copy); button.addEventListener("click", () => { state.page = page.number; renderPages(); renderCanvas(); }); list.append(button); }); }
+
+function pageScale() { const image = $("page-image"); const size = state.session.input.page_sizes[state.page - 1]; const rect = image.getBoundingClientRect(); const width = rect.width || image.clientWidth || size.width; const height = rect.height || image.clientHeight || size.height; return { x: width / size.width, y: height / size.height }; }
 function renderCanvas() { const page = state.session.pages.find((item) => item.number === state.page); const size = state.session.input.page_sizes[state.page - 1]; $("page-title").textContent = `Page ${state.page}`; const image = $("page-image"); const baseWidth = Math.round(size.width * 1.15 * state.zoom); image.style.width = `${baseWidth}px`; $("zoom-label").textContent = `${Math.round(state.zoom * 100)}%`; if (image.getAttribute("src") !== page.image_url) { image.src = page.image_url; } image.onload = () => { renderTargets(); }; renderTargets(); }
 function applyBox(element, box, scaleX, scaleY) { element.style.left = `${box.x * scaleX}px`; element.style.top = `${box.y * scaleY}px`; element.style.width = `${Math.max(24, box.width * scaleX)}px`; element.style.height = `${Math.max(22, box.height * scaleY)}px`; }
+function applyValueBox(element, box, scaleX, scaleY) { element.style.left = `${box.x * scaleX}px`; element.style.top = `${box.y * scaleY}px`; element.style.width = `${Math.max(4, box.width * scaleX)}px`; element.style.height = `${Math.max(4, box.height * scaleY)}px`; }
 function acceptButton(target, valueForCommit) { const button = document.createElement("button"); button.type = "button"; button.className = "inline-accept"; button.textContent = "✓"; button.title = "Accept and mark reviewed"; button.setAttribute("aria-label", `Accept ${fieldType(target).label} field`); button.addEventListener("click", (event) => { event.stopPropagation(); commitTarget(target, valueForCommit()); }); return button; }
 function commitTarget(target, value) {
   const finalValue = value === undefined ? valueFor(target) : value;
@@ -289,6 +739,7 @@ function renderTargets() {
     layer.append(button);
   });
   renderInlineEditor();
+  renderExtractionOverlays();
 }
 function startTransform(event, target, mode) { if (state.drawMode) return; event.preventDefault(); state.drag = { target, mode, start: pdfPoint(event), original: { ...target.bbox }, moved: false }; }
 document.addEventListener("pointermove", (event) => {
@@ -491,6 +942,31 @@ function toggleShortcutsPopover(force) { const pop = $("shortcuts-popover"); if 
 document.addEventListener("keydown", (event) => {
   if (!state.session || event.metaKey || event.ctrlKey || event.altKey) return;
   const node = event.target;
+  if (state.view === "extract") {
+    if (event.key === "Escape") { setLabelRegionMode(false); toggleShortcutsPopover(false); return; }
+    if (event.key === "?") { event.preventDefault(); toggleShortcutsPopover(); showToast("j/k: select · a: accept · c: correct · x: reject · m: not found"); return; }
+    if (node && node.closest && node.closest("input, textarea, select, [contenteditable='true']")) return;
+    const values = extractValues();
+    if (!values.length) return;
+    const index = values.findIndex((value) => value.id === state.selectedValueId);
+    const selectAt = (nextIndex) => {
+      const value = values[(nextIndex + values.length) % values.length];
+      state.selectedValueId = value.id;
+      state.page = value.page;
+      renderPages();
+      renderExtractionUI();
+      renderCanvas();
+    };
+    const selected = selectedExtractValue();
+    const entityType = selected ? (selected.review_entity_type || selected.entity_type) : null;
+    if (event.key === "j" || event.key === "ArrowDown") { event.preventDefault(); selectAt(index < 0 ? 0 : index + 1); }
+    else if (event.key === "k" || event.key === "ArrowUp") { event.preventDefault(); selectAt(index < 0 ? values.length - 1 : index - 1); }
+    else if (event.key === "a" && selected) { event.preventDefault(); reviewExtractionValue(selected.id, { state: "accepted", entity_type: entityType }); }
+    else if (event.key === "x" && selected) { event.preventDefault(); reviewExtractionValue(selected.id, { state: "rejected", entity_type: entityType }); }
+    else if (event.key === "m" && selected) { event.preventDefault(); reviewExtractionValue(selected.id, { state: "missing", entity_type: entityType }); }
+    else if (event.key === "c") { event.preventDefault(); $("extract-value-input")?.focus(); $("extract-value-input")?.select?.(); }
+    return;
+  }
   if (node && node.closest && node.closest("input, textarea, select, [contenteditable='true']")) return;
   if (event.key === "j") { event.preventDefault(); nextPendingTarget(); }
   else if (event.key === "k") { event.preventDefault(); prevPendingTarget(); }
@@ -507,7 +983,7 @@ document.addEventListener("keydown", (event) => {
   else if (event.key === "Escape") { if (state.drawMode) { setDrawMode(false); } toggleShortcutsPopover(false); }
   else if (event.key === "?") { event.preventDefault(); toggleShortcutsPopover(); showToast("j/k: navigate · a: accept · x: reject · r: type · arrows: nudge"); }
 });
-function renderAll() { if (!state.session) return; updateProgress(); renderPages(); renderCanvas(); renderFieldFilters(); if (currentTarget()) selectTarget(currentTarget()); }
+function renderAll() { if (!state.session) return; updateProgress(); renderPages(); renderCanvas(); renderFieldFilters(); renderExtractionUI(); if (currentTarget()) selectTarget(currentTarget()); }
 
 $("field-search")?.addEventListener("input", (event) => {
   state.searchQuery = event.target.value || "";
@@ -594,7 +1070,21 @@ $("reject-target").addEventListener("click", () => {
   persistManifest();
   showToast(restoring ? "Target restored for review." : "Target rejected. It remains recoverable in the review manifest.");
 });
-$("page-stage").addEventListener("pointerdown", (event) => { if (!state.drawMode || event.target.closest("button")) return; event.preventDefault(); state.drag = { mode: "draw", start: pdfPoint(event), current: pdfPoint(event), moved: false }; }); $("page-stage").addEventListener("pointermove", (event) => { if (!state.drag || state.drag.mode !== "draw") return; state.drag.current = pdfPoint(event); state.drag.moved = true; const start = state.drag.start; const current = state.drag.current; const box = { x: Math.min(start.x, current.x), y: Math.min(start.y, current.y), width: Math.abs(current.x - start.x), height: Math.abs(current.y - start.y) }; const preview = $("draw-preview") || document.createElement("div"); preview.id = "draw-preview"; preview.className = "draw-preview"; applyBox(preview, box, pageScale().x, pageScale().y); $("target-layer").append(preview); }); $("page-stage").addEventListener("pointerup", () => { if (!state.drag || state.drag.mode !== "draw") return; const { start, current } = state.drag; state.drag = null; $("draw-preview")?.remove(); const box = { x: Math.min(start.x, current.x), y: Math.min(start.y, current.y), width: Math.abs(current.x - start.x), height: Math.abs(current.y - start.y) }; if (box.width >= 8 && box.height >= 8) addManualTarget(box); else showToast("Drag a larger rectangle to add a target"); }); $("add-target").addEventListener("click", () => { setDrawMode(!state.drawMode); });
-async function upload(file, options = {}) { $("upload-error").classList.add("hidden"); if (!file) return; if (file.size > 25 * 1024 * 1024) { displayError("PDF exceeds the 25 MB upload limit"); return; } state.lastFile = file; const body = new FormData(); body.append("file", file); $("drop-zone").classList.add("loading"); const endpoint = options.fresh ? "/api/sessions?fresh=true" : "/api/sessions"; try { const response = await fetch(endpoint, { method: "POST", body }); const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Upload failed"); state.session = { ...data, targets: data.manifest.targets }; state.manifestRevision = data.manifest.revision; state.page = 1; state.target = null; state.values = {}; state.filter = "all"; state.searchQuery = ""; if ($("field-search")) $("field-search").value = ""; $("welcome").classList.add("hidden"); $("workspace").classList.remove("hidden"); $("empty-inspector").classList.remove("hidden"); $("field-inspector").classList.add("hidden"); $("file-name").textContent = data.filename; renderAll(); showToast(options.fresh ? "Session reset to initial detector output." : data.resumed ? "Resumed saved review session." : data.signature_observations?.length ? "PDF analyzed. Signature audit is ready for review." : "PDF analyzed. Review the highlighted targets."); } catch (error) { displayError(error.message); } finally { $("drop-zone").classList.remove("loading"); } }
+$("page-stage").addEventListener("pointerdown", (event) => { if (state.view === "extract" && state.labelRegionMode) { if (event.target.closest("button")) return; event.preventDefault(); state.regionDraft = { start: pdfPoint(event), current: pdfPoint(event) }; return; } if (!state.drawMode || event.target.closest("button")) return; event.preventDefault(); state.drag = { mode: "draw", start: pdfPoint(event), current: pdfPoint(event), moved: false }; }); $("page-stage").addEventListener("pointermove", (event) => { if (state.regionDraft) { state.regionDraft.current = pdfPoint(event); const start = state.regionDraft.start; const current = state.regionDraft.current; const box = { x: Math.min(start.x, current.x), y: Math.min(start.y, current.y), width: Math.abs(current.x - start.x), height: Math.abs(current.y - start.y) }; const preview = $("region-preview") || document.createElement("div"); preview.id = "region-preview"; preview.className = "region-preview"; applyBox(preview, box, pageScale().x, pageScale().y); $("extraction-layer").append(preview); return; } if (!state.drag || state.drag.mode !== "draw") return; state.drag.current = pdfPoint(event); state.drag.moved = true; const start = state.drag.start; const current = state.drag.current; const box = { x: Math.min(start.x, current.x), y: Math.min(start.y, current.y), width: Math.abs(current.x - start.x), height: Math.abs(current.y - start.y) }; const preview = $("draw-preview") || document.createElement("div"); preview.id = "draw-preview"; preview.className = "draw-preview"; applyBox(preview, box, pageScale().x, pageScale().y); $("target-layer").append(preview); }); $("page-stage").addEventListener("pointerup", () => { if (state.regionDraft) { const { start, current } = state.regionDraft; state.regionDraft = null; $("region-preview")?.remove(); const box = { x: Math.min(start.x, current.x), y: Math.min(start.y, current.y), width: Math.abs(current.x - start.x), height: Math.abs(current.y - start.y) }; if (box.width >= 8 && box.height >= 8) openManualLabelForm(box); else showToast("Drag a larger region to label"); return; } if (!state.drag || state.drag.mode !== "draw") return; const { start, current } = state.drag; state.drag = null; $("draw-preview")?.remove(); const box = { x: Math.min(start.x, current.x), y: Math.min(start.y, current.y), width: Math.abs(current.x - start.x), height: Math.abs(current.y - start.y) }; if (box.width >= 8 && box.height >= 8) addManualTarget(box); else showToast("Drag a larger rectangle to add a target"); }); $("add-target").addEventListener("click", () => { setDrawMode(!state.drawMode); });
+async function upload(file, options = {}) { $("upload-error").classList.add("hidden"); if (!file) return; if (file.size > 25 * 1024 * 1024) { displayError("PDF exceeds the 25 MB upload limit"); return; } state.lastFile = file; const body = new FormData(); body.append("file", file); $("drop-zone").classList.add("loading"); const endpoint = options.fresh ? "/api/sessions?fresh=true" : "/api/sessions"; try { const response = await fetch(endpoint, { method: "POST", body }); const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Upload failed"); state.session = { ...data, targets: data.manifest.targets }; state.manifestRevision = data.manifest.revision; state.page = 1; state.target = null; state.values = {}; state.filter = "all"; state.searchQuery = ""; state.view = "fields"; state.extractFilter = "all"; state.selectedValueId = null; state.labels = { examples: [], families: [] }; if ($("field-search")) $("field-search").value = ""; $("welcome").classList.add("hidden"); $("workspace").classList.remove("hidden"); $("empty-inspector").classList.remove("hidden"); $("field-inspector").classList.add("hidden"); $("file-name").textContent = data.filename; renderAll();
+fetchLabels();
+if (data.resumed) fetchLabels();
+showToast(options.fresh ? "Session reset to initial detector output." : data.resumed ? "Resumed saved review session." : data.signature_observations?.length ? "PDF analyzed. Signature audit is ready for review." : "PDF analyzed. Review the highlighted targets."); } catch (error) { displayError(error.message); } finally { $("drop-zone").classList.remove("loading"); } }
 async function exportPdf() { if (!state.session) return; const pending = activeTargets().filter((target) => !isReviewed(target)).length; if (pending) { showToast(`Review ${pending} target${pending === 1 ? "" : "s"} before export`); state.filter = "review"; renderFieldFilters(); renderFieldList(); return; } const button = $("export-button"); button.disabled = true; button.textContent = "Preparing…"; try { await state.saveChain; const values = Object.fromEntries(activeTargets().filter((target) => state.values[target.id] !== undefined).map((target) => [target.id, state.values[target.id]])); const response = await fetch(`/api/sessions/${state.session.session_id}/export`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values }) }); const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Export failed"); const downloadPath = data.download_url; if (typeof downloadPath !== "string" || !downloadPath.startsWith("/api/sessions/") || downloadPath.includes("//")) throw new Error("Export download must be a same-origin API path"); const valuesLink = $("values-link"); if (typeof data.values_url === "string" && data.values_url.startsWith("/api/sessions/")) { valuesLink.href = data.values_url; valuesLink.classList.remove("hidden"); } window.location.assign(downloadPath); } catch (error) { showToast(error.message); } finally { button.disabled = false; button.textContent = "Export PDF"; } }
-$("pdf-input").addEventListener("change", (event) => upload(event.target.files?.[0])); const dropZone = $("drop-zone"); ["dragenter", "dragover"].forEach((name) => dropZone.addEventListener(name, (event) => { event.preventDefault(); dropZone.classList.add("dragging"); })); ["dragleave", "drop"].forEach((name) => dropZone.addEventListener(name, (event) => { event.preventDefault(); dropZone.classList.remove("dragging"); })); dropZone.addEventListener("drop", (event) => upload(event.dataTransfer.files?.[0])); $("new-document").addEventListener("click", () => { state.session = null; state.target = null; state.values = {}; state.filter = "all"; state.searchQuery = ""; state.drawMode = false; $("workspace").classList.add("hidden"); $("welcome").classList.remove("hidden"); $("pdf-input").value = ""; $("values-link").classList.add("hidden"); $("security-pill")?.classList.add("hidden"); }); $("zoom-in").addEventListener("click", () => { state.zoom = Math.min(1.5, +(state.zoom + .1).toFixed(2)); renderCanvas(); }); $("zoom-out").addEventListener("click", () => { state.zoom = Math.max(.6, +(state.zoom - .1).toFixed(2)); renderCanvas(); }); $("zoom-fit")?.addEventListener("click", () => { state.zoom = 1; renderCanvas(); }); $("export-button").addEventListener("click", exportPdf); window.__fieldroom = { state, upload, selectTarget, persistManifest };
+$("pdf-input").addEventListener("change", (event) => upload(event.target.files?.[0])); const dropZone = $("drop-zone"); ["dragenter", "dragover"].forEach((name) => dropZone.addEventListener(name, (event) => { event.preventDefault(); dropZone.classList.add("dragging"); })); ["dragleave", "drop"].forEach((name) => dropZone.addEventListener(name, (event) => { event.preventDefault(); dropZone.classList.remove("dragging"); })); dropZone.addEventListener("drop", (event) => upload(event.dataTransfer.files?.[0])); $("new-document").addEventListener("click", () => { state.session = null; state.target = null; state.values = {}; state.filter = "all"; state.searchQuery = ""; state.drawMode = false; state.view = "fields"; state.extractFilter = "all"; state.selectedValueId = null; $("workspace").classList.add("hidden"); $("welcome").classList.remove("hidden"); $("pdf-input").value = ""; $("values-link").classList.add("hidden"); $("security-pill")?.classList.add("hidden"); }); $("zoom-in").addEventListener("click", () => { state.zoom = Math.min(1.5, +(state.zoom + .1).toFixed(2)); renderCanvas(); }); $("zoom-out").addEventListener("click", () => { state.zoom = Math.max(.6, +(state.zoom - .1).toFixed(2)); renderCanvas(); }); $("zoom-fit")?.addEventListener("click", () => { state.zoom = 1; renderCanvas(); }); $("export-button").addEventListener("click", exportPdf);
+$("view-fields-tab")?.addEventListener("click", () => setView("fields"));
+$("view-extract-tab")?.addEventListener("click", () => setView("extract"));
+$("extract-apply-settings")?.addEventListener("click", applyExtractionSettings);
+$("extract-label-region")?.addEventListener("click", () => setLabelRegionMode(!state.labelRegionMode));
+window.__fieldroom = { state, upload, selectTarget, persistManifest, setView };
+const pageImage = $("page-image");
+if (pageImage && "ResizeObserver" in window) {
+  new ResizeObserver(() => {
+    if (state.session && pageImage.getBoundingClientRect().width > 0) renderTargets();
+  }).observe(pageImage);
+}

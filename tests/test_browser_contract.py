@@ -130,3 +130,69 @@ def test_browser_batch_review_operations_support_page_and_confidence_bulk_action
     assert "batchAcceptHighConfidence" in APP
 
 
+
+
+def test_browser_extraction_supports_presets_family_rules_examples_and_csv():
+    html = (ROOT / "browser" / "index.html").read_text(encoding="utf-8")
+    assert 'id="extract-preset"' in html
+    assert 'id="extract-family"' in html
+    assert 'id="extract-apply-settings"' in html
+    assert 'id="extract-preset-fields"' in html
+    assert 'id="extract-examples-list"' in html
+    assert 'id="labels-export-link"' in html
+    assert 'id="extraction-csv-link"' in html
+    assert 'value="invoice_receipt"' in html
+    assert 'value="report"' in html
+    assert "applyExtractionSettings" in APP
+    assert "/extraction/settings" in APP
+    assert "/extraction/export.csv" in APP
+    assert "/api/extraction-labels" in APP
+    assert "saveExtractionExample" in APP
+    assert "deleteExtractionExample" in APP
+    assert "fetchLabels" in APP
+    assert "renderPresetFields" in APP
+    assert "Preset · ${preset.label || preset.name}" in APP
+    assert "Found" in APP and "Not found" in APP and "Multiple" in APP
+    assert "Save example" in APP
+    assert "This document family" in APP
+    assert "This document only" in APP
+    assert '"name", "text"' in APP
+    assert ".extract-settings" in STYLES
+    assert ".preset-row" in STYLES
+    assert ".preset-state.ambiguous" in STYLES
+    assert ".extract-examples-list" in STYLES
+
+
+def test_browser_extraction_supports_line_items_manual_region_labels_and_keyboard():
+    html = (ROOT / "browser" / "index.html").read_text(encoding="utf-8")
+    assert 'id="extract-line-items"' in html
+    assert 'id="extract-label-region"' in html
+    assert 'id="manual-label-form"' in html
+    assert "j</kbd>/<kbd>k</kbd> select" in html
+    assert "renderLineItems" in APP
+    assert "setLabelRegionMode" in APP
+    assert "openManualLabelForm" in APP
+    assert "saveManualLabel" in APP
+    assert "state.labelRegionMode" in APP
+    assert "manual.region.v1" not in APP  # the server owns the manual method label
+    assert "approved_value: value" in APP
+    assert 'if (state.view === "extract") {' in APP
+    assert 'event.key === "ArrowDown"' in APP
+    assert 'event.key === "m" && selected' in APP
+    assert 'event.key === "c"' in APP
+    assert "${item.description}" in APP or "item.description ||" in APP
+    assert ".line-items" in STYLES
+    assert ".line-item-row" in STYLES
+    assert ".manual-label-form" in STYLES
+    assert ".region-preview" in STYLES
+
+
+def test_browser_extraction_overlays_use_exact_source_boxes_and_follow_layout():
+    assert "applyValueBox" in APP
+    assert "applyValueBox(box, value.bbox, scaleX, scaleY)" in APP
+    assert "Math.max(4, box.width * scaleX)" in APP
+    assert "Math.max(4, box.height * scaleY)" in APP
+    assert "image.getBoundingClientRect()" in APP
+    assert "new ResizeObserver" in APP
+    assert "pageImage.getBoundingClientRect().width > 0" in APP
+

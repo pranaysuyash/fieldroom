@@ -159,7 +159,7 @@ def _nearby_label(words: list[dict], region: BBox) -> str:
     if is_checkbox and right:
         _, selected = min(right, key=lambda item: item[0])
         return " ".join(word["text"] for word in selected)
-    candidates = left or right or above
+    candidates = [*left, *above]
     if not candidates:
         return ""
     _, selected = min(candidates, key=lambda item: item[0])

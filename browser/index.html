@@ -38,11 +38,38 @@
           <div id="session-banner" class="session-banner hidden" aria-live="polite"></div>
           <div class="progress-wrap"><div class="progress-label"><span id="completion-label">0% reviewed</span><span id="target-count">0 targets</span></div><div class="progress"><span id="progress-bar"></span></div></div>
           <div id="signature-audit" class="signature-audit hidden" aria-live="polite"></div>
+          <div class="sidebar-tabs" role="tablist" aria-label="Workspace view">
+            <button id="view-fields-tab" class="sidebar-tab active" type="button" role="tab" aria-selected="true">Fields</button>
+            <button id="view-extract-tab" class="sidebar-tab" type="button" role="tab" aria-selected="false">Extract data</button>
+          </div>
+          <div id="fields-view">
           <div class="field-index-head"><div><div class="eyebrow">Field map</div><h3>Detected fields</h3></div><span id="field-index-count" class="count-badge">0</span></div>
           <div id="field-summary" class="field-summary" aria-label="Detected field types"></div>
           <div class="field-search-wrap"><input id="field-search" class="control-input field-search" type="search" placeholder="Search fields by label or intent…" aria-label="Search detected fields" autocomplete="off"></div>
           <div id="field-filters" class="field-filters" role="tablist" aria-label="Filter fields"></div>
           <div id="field-list" class="field-list"></div>
+          </div>
+          <div id="extract-view" class="extract-view hidden">
+            <div class="field-index-head"><div><div class="eyebrow">Extract data</div><h3>Suggested values</h3></div><span id="extract-count" class="count-badge">0</span></div>
+            <p class="extract-note">Suggestions read from the page text. Check each value before you trust it. Keyboard: <kbd>j</kbd>/<kbd>k</kbd> select · <kbd>a</kbd> accept · <kbd>c</kbd> correct · <kbd>x</kbd> reject · <kbd>m</kbd> not found.</p>
+            <div class="extract-settings">
+              <label class="extract-setting"><span class="control-label">Preset</span><select id="extract-preset" class="control-input"><option value="">None</option><option value="invoice_receipt">Invoice or receipt</option><option value="report">Report</option></select></label>
+              <label class="extract-setting"><span class="control-label">Document family</span><input id="extract-family" class="control-input" type="text" maxlength="80" placeholder="e.g. acme invoices" autocomplete="off"></label>
+              <button id="extract-apply-settings" class="secondary-button" type="button">Apply</button>
+            </div>
+            <div id="extract-preset-fields" class="preset-fields hidden"></div>
+            <div id="extract-line-items" class="line-items hidden"></div>
+            <div class="manual-label-row"><button id="extract-label-region" class="ghost-button" type="button" title="Draw a region on the page, name its label, and save it locally">＋ Label a region</button><span class="extract-export-note">Manual region labels stay local and can become family rules.</span></div>
+            <div id="manual-label-form" class="manual-label-form hidden"></div>
+            <div id="extract-filters" class="field-filters" role="tablist" aria-label="Filter extracted values"></div>
+            <div id="extract-detail" class="extract-detail hidden"></div>
+            <div id="extract-list" class="extract-list"></div>
+            <div class="extract-examples">
+              <div class="extract-examples-head"><span class="eyebrow">Saved examples</span><a id="labels-export-link" class="artifact-link" href="/api/extraction-labels/export" download>Export examples</a></div>
+              <div id="extract-examples-list" class="extract-examples-list"></div>
+            </div>
+            <div class="extract-export-row"><a id="extraction-export-link" class="artifact-link" download>Extraction JSON</a><a id="extraction-csv-link" class="artifact-link" download>Flat CSV (accepted)</a><span class="extract-export-note">Includes page, box, and review state for each value.</span></div>
+          </div>
           <div class="page-index-head"><div class="eyebrow">Document</div><h3>Pages</h3></div>
           <div class="page-list" id="page-list"></div>
           <div class="sidebar-foot">
@@ -60,7 +87,7 @@
 
         <section class="canvas-column">
           <div class="canvas-toolbar"><div><span class="eyebrow">Document canvas</span><h2 id="page-title">Page 1</h2></div><div class="toolbar-actions"><button id="toggle-labels" class="ghost-button" type="button" aria-pressed="false" title="Toggle floating labels on all fields">Labels</button><button id="batch-accept-page" class="ghost-button" type="button" title="Accept all unreviewed fields on current page">Accept page</button><button id="batch-accept-high-conf" class="ghost-button" type="button" title="Accept fields with confidence ≥ 80% on current page">Accept ≥80%</button><button id="add-target" class="secondary-button" type="button">＋ Add target</button><div class="zoom-group" role="group" aria-label="Zoom controls"><button id="zoom-out" class="icon-button" type="button" title="Zoom out">−</button><button id="zoom-fit" class="ghost-button zoom-label-btn" type="button" title="Reset zoom to 100%"><span id="zoom-label">100%</span></button><button id="zoom-in" class="icon-button" type="button" title="Zoom in">+</button></div><button id="export-button" class="primary-button" type="button">Export PDF</button><a id="values-link" class="values-link hidden" download>values (JSON)</a></div></div>
-          <div id="canvas-scroll" class="canvas-scroll"><div id="page-stage" class="page-stage"><img id="page-image" alt="PDF page preview"><div id="target-layer" class="target-layer"></div><div id="inline-editor-layer"></div></div></div>
+          <div id="canvas-scroll" class="canvas-scroll"><div id="page-stage" class="page-stage"><img id="page-image" alt="PDF page preview"><div id="target-layer" class="target-layer"></div><div id="extraction-layer" class="extraction-layer hidden"></div><div id="inline-editor-layer"></div></div></div>
           <div id="canvas-status" class="canvas-status">Select a highlighted region to type directly on the page.</div>
         </section>
 

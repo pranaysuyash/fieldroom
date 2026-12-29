@@ -58,3 +58,20 @@
 - **Options:** A. Fund the miss-taxonomy diff next (classify the ~14 missing regions per page; use real-scan gold from IDEA-137 as it arrives). B. Keep tuning preprocessing (evidence now says low-yield). C. Declare scans out of scope for this architecture generation.
 - **Recommendation:** A, revised by evidence: the bake-off overturned the original preprocessing-first recommendation. B is contradicted by measurement; C is premature because 61% proxy recovery shows the lane is not hopeless.
 - **Blocked:** nothing hard; the taxonomy diff is bounded and uses existing fixtures plus arriving gold.
+
+## FFL-D-extraction-storage — RESOLVED 2026-12-28 (option B, recommended)
+- **Context:** `FFL-EXT-005` approved examples need a durable local home; exploration options were temp-only session, local app-data store, or user-selected folder. The owner said "continue on all identified tasks", which this batch treats as approval of the recorded recommendation (no separate message selected an option).
+- **Options:** A. Temp-only session (lost at TTL). B. Local user-only app-data store with explicit delete/export/list. C. User-selected folder per example.
+- **Recommendation and resolution:** B. Store at `~/.fieldroom/extraction-labels` (override `PDF_FIELD_LAB_EXTRACTION_LABEL_STORE`), directory mode 0o700, file mode 0o600, schema `pdf-field-lab.extraction-labels.v1`, max 10,000 examples, deduplicated; explicit delete and export; no encryption or backup in this local slice. Document-scoped examples never become family rules.
+- **Implemented:** `src/pdf_field_lab/labels_store.py`, server endpoints `GET/POST /api/extraction-labels`, `DELETE /api/extraction-labels/{id}`, `GET /api/extraction-labels/export`, browser list/save/delete/export, and tests `tests/test_labels_store.py`, `tests/test_extraction_labels_server.py`.
+- **Owner may revisit:** encryption/backup if the store becomes multi-user or leaves the local machine.
+
+## FFL-D-extraction-model — RESOLVED 2026-12-28 (option A, deterministic-only)
+- **Context:** No model run or non-authored fixture exists; earlier park of the advisory field model and zero verified records argue against adding model weight.
+- **Resolution:** Deterministic-only for this batch. No model dependency, no weights download, `model_used` remains `none`. A later model requires a new explicit decision after a non-authored, family-held-out fixture shows the deterministic ceiling is inadequate and the model meets or beats the baseline on recall, precision, grounding, and cost.
+- **Implemented:** transparent family label rules only (`family.rule.v1`) from approved family-scoped examples; conflicts skipped.
+
+## FFL-D-extraction-csv — RESOLVED 2026-12-28 (option A, flat accepted/corrected rows)
+- **Context:** Spreadsheet users need a simple flat file, while repeated/nested extraction data needs JSON.
+- **Resolution:** `GET /api/sessions/{id}/extraction/export.csv` emits accepted or corrected rows only, fixed one-row-per-value columns (session, source hash, value ID, entity type, label, raw, normalized, final value, page, bbox, source, method, review state, reviewer, time). Cells starting with `=`, `+`, `-`, or `@` are prefixed with `'` to prevent spreadsheet formula execution. JSON remains canonical and includes all values and nested provenance.
+- **Implemented:** server endpoint and CSV contract test; browser link "Flat CSV (accepted)".

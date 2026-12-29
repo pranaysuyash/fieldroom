@@ -323,3 +323,52 @@ Each reviewed target should record page, coordinate origin, bbox, kind,
 label association, grouping, required evidence families, and whether abstention
 is the expected result. Type, geometry, and association should be scored
 separately so a model cannot hide a type error behind a good box overlap.
+
+## Document extraction exploration map (2026-12-28)
+
+The active product-expansion lens is recorded in
+[`docs/exploration/2026-12-28-document-understanding-ner-and-extraction.md`](exploration/2026-12-28-document-understanding-ner-and-extraction.md).
+It covers value NER, key-value extraction for invoices/receipts and reports, and
+local user-trainable NER.
+
+The field lane and extraction lane are separate:
+
+| Lane | Question | Output unit | Authority | Correct on a printed invoice? |
+|---|---|---|---|---|
+| Fillable-field lane | What can the user fill in? | `FieldSpec` / review target | Native or reviewed profile; inferred candidates stay pending | Yes: 0 logical fields is valid abstention. |
+| Extraction lane (proposed) | What facts are stated, and where? | `ExtractedValue` + source span/bbox | Suggestions remain pending until a user accepts/corrects them | Expected to produce values even when field count is 0. |
+
+Seed evidence (read-only, 2026-12-28): a GST invoice (1 page, ~1,484 text
+chars), a 7-page lab report (~13,843 chars), and a payment receipt (1 page,
+~656 chars) each returned 0 `logical_fields`; simple candidate regexes found
+multiple date/amount/email/phone/tax-ID/key-value signals. Counts are not
+accuracy claims and raw values were not copied into the repo.
+
+The extraction benchmark contract must add metrics the field benchmark does not
+cover:
+
+- per-entity-type precision, recall, F1, and exact match on raw and normalized values;
+- page/bbox grounding validity and source-span support;
+- key-value association accuracy and repeated-row/grouping accuracy;
+- `not_found` / `ambiguous` correctness and abstention risk-coverage;
+- review burden: accepted-unchanged rate, corrections per document, review time, and seeded-error detection;
+- native-text vs OCR split, document-family split, and a held-out family;
+- CPU latency/memory only if a model is proposed.
+
+S1 is now implemented and locally verified: `FFL-EXT-001` (source-grounded
+`ExtractedValue` contract), `FFL-EXT-002` (deterministic rules), `FFL-EXT-003`
+(Extract data view + JSON export), `FFL-EXT-007` (evaluation contract and
+synthetic seed evaluator in [`docs/extraction-evaluation.md`](extraction-evaluation.md)),
+and `FFL-EXT-008` (S1 data-flow contract in [`docs/extraction-dataflow.md`](extraction-dataflow.md)).
+S2 presets with repeated-row `line_items` (`FFL-EXT-004`), local user labels
+from reviewed values or manual regions (`FFL-EXT-005`), and family label rules
+(`FFL-EXT-006`, rules only, no model) are now implemented and locally tested;
+the model path stays gated by `FFL-D-extraction-model` and `model_used` stays
+`none`. Live browser checks for keyboard, copy, correct/reject/missing, Report
+preset, manual region capture, and family-rule trigger pass; the human
+seeded-error study remains open in `FFL-EXT-009`. The evaluator extension
+(`FFL-EXT-010`) includes a local-document runner with a real public Form-6
+native/OCR probe. S2/S3/S4, CSV, evaluator, and continuation detail is in the
+addendum of the reconciliation record.
+The implementation and reconciliation evidence is in
+[`docs/exploration/2026-12-28-findings-reconciliation-and-extraction-execution.md`](exploration/2026-12-28-findings-reconciliation-and-extraction-execution.md).

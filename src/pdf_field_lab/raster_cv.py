@@ -357,7 +357,7 @@ def detect_raster_targets(
         # geometry alone proposes them; confidence stays low and review stays
         # required, preserving the conservative contract above.
         if len(candidates) < max_per_page:
-            choice_regions: list[BBox] = []
+            choice_regions: list[tuple[BBox, bool]] = []
             for contour in contours:
                 x, y, width, height = cv2.boundingRect(contour)
                 w_pt, h_pt = width / page_scale, height / page_scale
@@ -377,20 +377,43 @@ def detect_raster_targets(
                     continue
                 region = BBox(round(x / page_scale, 3), round(y / page_scale, 3),
                               round(w_pt, 3), round(h_pt, 3))
+                center_x = region.x + region.width / 2.0
+                center_y = region.y + region.height / 2.0
+                if any(len(str(word["text"]).strip()) > 1
+                       and word["x0"] - 1.0 <= center_x <= word["x1"] + 1.0
+                       and word["top"] - 1.0 <= center_y <= word["bottom"] + 1.0
+                       for word in words_pts):
+                    # Closed glyph counters (o, p, e) can look like checkboxes;
+                    # a contour centered inside a multi-character OCR word is text.
+                    # Single-character OCR tokens like "O" or "©" can be real controls.
+                    continue
+                symbol_token = any(
+                    len(str(word["text"]).strip()) == 1
+                    and word["x0"] - 1.0 <= center_x <= word["x1"] + 1.0
+                    and word["top"] - 1.0 <= center_y <= word["bottom"] + 1.0
+                    for word in words_pts
+                )
                 if any(overlap_ratio(grid_box, region) >= 0.5 for grid_box in comb_grids):
                     continue
                 if any(overlap_ratio(existing.bbox, region) >= 0.5 for existing in candidates):
                     continue
-                choice_regions.append(region)
-            for region in choice_regions:
+                choice_regions.append((region, symbol_token))
+            for region, symbol_token in choice_regions:
                 if len(candidates) >= max_per_page:
                     break
                 center_y = region.y + region.height / 2.0
                 row_peers = sum(
-                    1 for other in choice_regions
+                    1 for other, _ in choice_regions
                     if other is not region
                     and abs((other.y + other.height / 2.0) - center_y) <= 4.0)
-                label = _nearby_label(words_pts, region) or "Checkable option"
+                nearby = _nearby_label(words_pts, region)
+                if not (symbol_token or _has_explicit_field_cue(nearby)
+                        or (row_peers >= 1 and bool(nearby))):
+                    # Reject stray noise shapes on scanned reports: keep only
+                    # controls with a real cue, a recognized O/© token, or a
+                    # labeled horizontal option row.
+                    continue
+                label = nearby or "Checkable option"
                 key = (round(region.x), round(region.y), round(region.width), round(region.height), "choice")
                 if key in seen or any(existing.kind == "choice"
                                       and overlap_ratio(existing.bbox, region) >= 0.65

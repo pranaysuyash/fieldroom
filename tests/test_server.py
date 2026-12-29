@@ -5,9 +5,12 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
+import fitz
 import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfReader, PdfWriter
+from pypdf.generic import (ArrayObject, DictionaryObject, NameObject,
+                            NumberObject, TextStringObject)
 from PIL import Image
 
 from conftest import fill_required_values
@@ -341,6 +344,146 @@ def test_active_content_is_quarantined_with_operator_visible_reason():
     assert "javascript" in response.json()["detail"]
     new_lines = _audit_lines()[audit_before:]
     assert any(item["kind"] == "upload-quarantined" for item in new_lines)
+
+
+def _pdf_with_configured_catalog(configure):
+    """Build a small text PDF and let the test set the document catalog entries."""
+    document = fitz.open()
+    page = document.new_page(width=612, height=792)
+    page.insert_text(
+        (72, 72),
+        "Invoice No: INV-2026-0001\nInvoice Date: 05/12/2026\nTotal Amount: INR 1,250.50",
+    )
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(document.tobytes()), strict=False))
+    page_ref = writer.pages[0].indirect_reference
+    configure(writer, page_ref)
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    buffer.seek(0)
+    return buffer
+
+
+def _upload_pdf(name, buffer):
+    with TestClient(app) as client:
+        return client.post(
+            "/api/sessions?fresh=true",
+            files={"file": (name, buffer, "application/pdf")},
+        )
+
+
+@pytest.mark.parametrize("name, build", [
+    ("direct-destination.pdf", lambda w, ref: ArrayObject([ref, NameObject("/Fit")])),
+    ("goto-page-jump.pdf", lambda w, ref: DictionaryObject({
+        NameObject("/S"): NameObject("/GoTo"),
+        NameObject("/D"): ArrayObject([ref, NameObject("/Fit")]),
+    })),
+    ("goto-page-jump-with-type.pdf", lambda w, ref: DictionaryObject({
+        NameObject("/Type"): NameObject("/Action"),
+        NameObject("/S"): NameObject("/GoTo"),
+        NameObject("/D"): ArrayObject([ref, NameObject("/Fit")]),
+    })),
+    ("goto-page-jump-indirect.pdf", lambda w, ref: w._add_object(DictionaryObject({
+        NameObject("/S"): NameObject("/GoTo"),
+        NameObject("/D"): ArrayObject([ref, NameObject("/Fit")]),
+    }))),
+])
+def test_local_page_jump_open_action_is_allowed(name, build):
+    def configure(writer, page_ref):
+        writer._root_object[NameObject("/OpenAction")] = build(writer, page_ref)
+
+    response = _upload_pdf(name, _pdf_with_configured_catalog(configure))
+    assert response.status_code == 200, response.text
+    assert response.json()["security"]["active_content"] == "none"
+
+
+@pytest.mark.parametrize("name, build, category", [
+    ("open-action-js.pdf", lambda w, ref: DictionaryObject({
+        NameObject("/S"): NameObject("/JavaScript"),
+        NameObject("/JS"): TextStringObject("app.alert(1);"),
+    }), "javascript"),
+    ("open-action-uri.pdf", lambda w, ref: DictionaryObject({
+        NameObject("/S"): NameObject("/URI"),
+        NameObject("/URI"): NameObject("/x"),
+    }), "open-action"),
+    ("open-action-launch.pdf", lambda w, ref: DictionaryObject({
+        NameObject("/S"): NameObject("/Launch"),
+    }), "open-action"),
+    ("open-action-gotor.pdf", lambda w, ref: DictionaryObject({
+        NameObject("/S"): NameObject("/GoToR"),
+        NameObject("/F"): NameObject("/x"),
+    }), "open-action"),
+    ("open-action-named.pdf", lambda w, ref: DictionaryObject({
+        NameObject("/S"): NameObject("/Named"),
+        NameObject("/N"): NameObject("/NextPage"),
+    }), "open-action"),
+    ("open-action-submitform.pdf", lambda w, ref: DictionaryObject({
+        NameObject("/S"): NameObject("/SubmitForm"),
+    }), "open-action"),
+    ("open-action-next-chain.pdf", lambda w, ref: DictionaryObject({
+        NameObject("/S"): NameObject("/GoTo"),
+        NameObject("/D"): ArrayObject([ref, NameObject("/Fit")]),
+        NameObject("/Next"): DictionaryObject({
+            NameObject("/S"): NameObject("/JavaScript"),
+            NameObject("/JS"): TextStringObject("app.alert(1);"),
+        }),
+    }), "open-action"),
+    ("open-action-named-destination.pdf", lambda w, ref: DictionaryObject({
+        NameObject("/S"): NameObject("/GoTo"),
+        NameObject("/D"): NameObject("/Somewhere"),
+    }), "open-action"),
+    ("open-action-string-destination.pdf", lambda w, ref: DictionaryObject({
+        NameObject("/S"): NameObject("/GoTo"),
+        NameObject("/D"): TextStringObject("Somewhere"),
+    }), "open-action"),
+    ("open-action-integer-destination.pdf", lambda w, ref: DictionaryObject({
+        NameObject("/S"): NameObject("/GoTo"),
+        NameObject("/D"): ArrayObject([NumberObject(0), NameObject("/Fit")]),
+    }), "open-action"),
+    ("open-action-indirect-destination.pdf", lambda w, ref: DictionaryObject({
+        NameObject("/S"): NameObject("/GoTo"),
+        NameObject("/D"): w._add_object(ArrayObject([ref, NameObject("/Fit")])),
+    }), "open-action"),
+    ("open-action-indirect-js.pdf", lambda w, ref: w._add_object(DictionaryObject({
+        NameObject("/S"): NameObject("/JavaScript"),
+        NameObject("/JS"): TextStringObject("app.alert(1);"),
+    })), "javascript"),
+    ("open-action-malformed.pdf", lambda w, ref: NameObject("/Bad"), "open-action"),
+])
+def test_unsafe_open_action_is_quarantined(name, build, category):
+    def configure(writer, page_ref):
+        writer._root_object[NameObject("/OpenAction")] = build(writer, page_ref)
+
+    audit_before = len(_audit_lines())
+    response = _upload_pdf(name, _pdf_with_configured_catalog(configure))
+    assert response.status_code == 422, response.text
+    detail = response.json()["detail"]
+    assert "quarantined" in detail
+    assert category in detail
+    assert any(item["kind"] == "upload-quarantined" for item in _audit_lines()[audit_before:])
+
+
+def test_embedded_files_are_quarantined():
+    def configure(writer, page_ref):
+        writer.add_attachment("note.txt", b"hello")
+
+    audit_before = len(_audit_lines())
+    response = _upload_pdf("embedded.pdf", _pdf_with_configured_catalog(configure))
+    assert response.status_code == 422, response.text
+    assert "embedded-files" in response.json()["detail"]
+    assert any(item["kind"] == "upload-quarantined" for item in _audit_lines()[audit_before:])
+
+
+def test_xfa_is_quarantined():
+    def configure(writer, page_ref):
+        writer._root_object[NameObject("/AcroForm")] = DictionaryObject({
+            NameObject("/XFA"): NameObject("/X"),
+        })
+
+    audit_before = len(_audit_lines())
+    response = _upload_pdf("xfa.pdf", _pdf_with_configured_catalog(configure))
+    assert response.status_code == 422, response.text
+    assert "xfa" in response.json()["detail"]
+    assert any(item["kind"] == "upload-quarantined" for item in _audit_lines()[audit_before:])
 
 
 def test_encrypted_pdf_is_rejected_and_audited():

@@ -1,0 +1,166 @@
+import hashlib
+from pathlib import Path
+
+from pdf_field_lab import extraction
+from pdf_field_lab.analysis import analyze
+from pdf_field_lab.extraction import extract_document
+
+
+def _invoice_pdf(tmp_path: Path) -> Path:
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "synthetic-invoice.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(
+        72, 760,
+        "Tax invoice for services rendered during the billing period. Please keep this copy for your records.",
+    )
+    drawing.drawString(72, 732, "Invoice No: INV-2026-0042")
+    drawing.drawString(72, 714, "Invoice Date: 05/12/2026")
+    drawing.drawString(72, 696, "GSTIN: 27ABCDE1234F1Z5")
+    drawing.drawString(72, 678, "Email: accounts@example.com")
+    drawing.drawString(72, 660, "Phone: +91 98765 43210")
+    drawing.drawString(72, 642, "Total Amount: INR 1,250.50")
+    drawing.drawString(72, 624, "Receipt No: RCPT-7781")
+    drawing.save()
+    return path
+
+
+def _by_type(values, entity_type):
+    return [value for value in values if value.entity_type == entity_type]
+
+
+def test_extraction_contract_grounds_values_on_page_text(tmp_path):
+    path = _invoice_pdf(tmp_path)
+    report = extract_document(path)
+    payload = report.as_dict()
+
+    assert payload["schema"] == "pdf-field-lab.extraction.v1"
+    assert payload["source_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert payload["backend_status"]["extraction_lane"] == "deterministic"
+    assert payload["backend_status"]["model_used"] == "none"
+    assert payload["pages"] == [{
+        "page": 1, "text_chars": payload["pages"][0]["text_chars"],
+        "strategy": "native_text", "status": "extracted",
+        "value_count": len(report.values),
+    }]
+    assert payload["pages"][0]["text_chars"] >= 40
+
+    by_type = {kind: _by_type(report.values, kind) for kind in extraction.ENTITY_TYPES}
+    assert [value.normalized_value for value in by_type["invoice_number"]] == ["INV-2026-0042"]
+    assert by_type["invoice_number"][0].label.lower().startswith("invoice")
+    assert [value.normalized_value for value in by_type["receipt_number"]] == ["RCPT-7781"]
+    assert [value.normalized_value for value in by_type["date"]] == ["2026-12-05"]
+    assert [value.normalized_value for value in by_type["email"]] == ["accounts@example.com"]
+    assert [value.normalized_value for value in by_type["phone"]] == ["+919876543210"]
+    assert [value.normalized_value for value in by_type["amount"]] == ["INR 1250.50"]
+    # The standalone GSTIN rule wins once; the label-anchored duplicate is dropped.
+    assert [value.normalized_value for value in by_type["tax_id"]] == ["27ABCDE1234F1Z5"]
+
+    ids = [value.id for value in report.values]
+    assert len(ids) == len(set(ids))
+    for value in report.values:
+        assert value.page == 1
+        assert value.source == "native_text"
+        assert value.method.startswith("rule.")
+        assert value.review_state == "suggested"
+        assert value.raw_text in {
+            "INV-2026-0042", "05/12/2026", "27ABCDE1234F1Z5",
+            "accounts@example.com", "+91 98765 43210", "INR 1,250.50", "RCPT-7781",
+        }
+        assert value.bbox.x >= 0 and value.bbox.y >= 0
+        assert value.bbox.x + value.bbox.width <= 612.01
+        assert value.bbox.y + value.bbox.height <= 792.01
+        assert value.bbox.width > 0 and value.bbox.height > 0
+        assert 0.0 < value.confidence <= 1.0
+
+
+def test_extraction_runs_independently_of_zero_logical_fields(tmp_path):
+    path = _invoice_pdf(tmp_path)
+    analysis_report = analyze(path, run_raster=False)
+    assert analysis_report.logical_fields == []
+    assert len(extract_document(path).values) >= 7
+
+
+def test_text_poor_page_without_ocr_reports_explicit_support_state(tmp_path, monkeypatch):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "blank.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.showPage()
+    drawing.save()
+
+    def _unavailable(path_, page_number, dpi=150):
+        raise ImportError("tesseract not installed")
+
+    monkeypatch.setattr(extraction, "_ocr_page_words", _unavailable)
+    report = extract_document(path)
+
+    assert report.values == []
+    assert report.pages[0]["status"] == "ocr-unavailable"
+    assert report.pages[0]["strategy"] == "ocr"
+    assert report.backend_status["unsupported_pages"] == "1"
+    assert any("OCR is unavailable: ImportError" in warning for warning in report.warnings)
+
+
+def test_text_poor_page_uses_ocr_fallback_with_ocr_source(tmp_path, monkeypatch):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "scan-only.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.showPage()
+    drawing.save()
+
+    def _fake_ocr(path_, page_number, dpi=150):
+        words = [
+            {"text": "Invoice", "x0": 72.0, "top": 90.0, "x1": 110.0, "bottom": 102.0},
+            {"text": "No:", "x0": 114.0, "top": 90.0, "x1": 136.0, "bottom": 102.0},
+            {"text": "INV-55", "x0": 140.0, "top": 90.0, "x1": 190.0, "bottom": 102.0},
+        ]
+        return words, 612.0, 792.0
+
+    monkeypatch.setattr(extraction, "_ocr_page_words", _fake_ocr)
+    report = extract_document(path)
+
+    assert len(report.values) == 1
+    value = report.values[0]
+    assert value.entity_type == "invoice_number"
+    assert value.normalized_value == "INV-55"
+    assert value.source == "ocr"
+    assert value.page == 1
+    assert report.pages[0]["status"] == "extracted"
+    assert report.backend_status["ocr_pages"] == "1"
+
+
+def test_month_name_dates_and_currency_on_both_sides(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "dates-amounts.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Statement for the period of services and related charges shown below.")
+    drawing.drawString(72, 700, "Issued on 7 December 2026")
+    drawing.drawString(72, 682, "Opening date 2026-11-01")
+    drawing.drawString(72, 664, "Balance due 450.00 USD")
+    drawing.drawString(72, 646, "Fee Rs. 1,250")
+    drawing.save()
+
+    report = extract_document(path)
+    dates = sorted(value.normalized_value for value in _by_type(report.values, "date"))
+    amounts = sorted(value.normalized_value for value in _by_type(report.values, "amount"))
+
+    assert dates == ["2026-11-01", "2026-12-07"]
+    assert amounts == ["INR 1250.00", "USD 450.00"]
+    # No broad phone rule fires on plain dates or amounts.
+    assert _by_type(report.values, "phone") == []
+
+
+def test_phone_normalization_keeps_leading_plus_for_international_numbers():
+    import re
+
+    match = re.search(r"(?P<value>\+91 98765 43210)", "Phone: +91 98765 43210")
+    assert match is not None
+    assert extraction._normalize_phone(match) == "+919876543210"
+    assert extraction._normalize_kind("phone", "+91 98765 43210") == "+919876543210"
+    assert extraction._normalize_kind("phone", "98765 43210") == "9876543210"

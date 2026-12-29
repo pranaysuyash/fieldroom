@@ -17,6 +17,74 @@ def _target(identifier: str, page: int, x: float, y: float, source: str) -> Fiel
     )
 
 
+def test_merge_drops_synthesized_choice_group_over_native_widgets():
+    from pdf_field_lab.analysis import _merge_page_lanes
+
+    native = [
+        FieldSpec("F6-24_yes", 2, "Yes", "choice", BBox(360, 250, 20, 20), "native-checkbox",
+                  evidence=[Evidence("native", 0.99, "native")]),
+        FieldSpec("F6-24_no", 2, "No", "choice", BBox(417, 250, 20, 20), "native-checkbox",
+                  evidence=[Evidence("native", 0.99, "native")]),
+    ]
+    group = FieldSpec(
+        "target-2-0003", 2, "Choice (Yes / No)", "choice", BBox(363, 250.3, 72, 14.25),
+        "acroform-radio",
+        options=[
+            {"value": "yes", "label": "Yes", "bbox": {"x": 363, "y": 250.3, "width": 17.25, "height": 14.25}},
+            {"value": "no", "label": "No", "bbox": {"x": 417.75, "y": 250.3, "width": 17.25, "height": 14.25}},
+        ],
+        evidence=[Evidence("vector", 0.85, "synthesized")],
+    )
+
+    merged = _merge_page_lanes(native, [group], [])
+
+    assert [field.id for field in merged] == ["F6-24_yes", "F6-24_no"]
+
+
+def test_merge_drops_inferred_choice_inside_native_radio_group():
+    from pdf_field_lab.analysis import _merge_page_lanes
+
+    native = [
+        FieldSpec("F6-17", 1, "F6-17", "choice", BBox(50, 674, 20, 18), "native-radio",
+                  evidence=[Evidence("native", 0.99, "native")]),
+        FieldSpec("F6-17-2", 1, "F6-17", "choice", BBox(382, 738, 20, 18), "native-radio",
+                  evidence=[Evidence("native", 0.99, "native")]),
+    ]
+    inside = FieldSpec(
+        "target-1-0017", 1, "PAN Card", "choice", BBox(225, 679, 19, 15),
+        "acroform-checkbox", evidence=[Evidence("vector", 0.7, "checkbox")],
+    )
+    outside = FieldSpec(
+        "target-1-0020", 1, "Other", "choice", BBox(500, 200, 19, 15),
+        "acroform-checkbox", evidence=[Evidence("vector", 0.7, "checkbox")],
+    )
+
+    merged = _merge_page_lanes(native, [inside, outside], [])
+
+    assert [field.id for field in merged] == ["target-1-0020", "F6-17", "F6-17-2"]
+
+
+def test_merge_drops_thin_rule_near_native_field_underline():
+    from pdf_field_lab.analysis import _merge_page_lanes
+
+    native = [FieldSpec(
+        "F6-25_epic", 2, "F6-25_epic", "text", BBox(134, 316, 186, 15), "native",
+        evidence=[Evidence("native", 0.99, "native")],
+    )]
+    near_rule = FieldSpec(
+        "target-2-0000", 2, "His/her EPIC no.:", "text", BBox(134.69, 330.82, 185.83, 4),
+        "acroform-text", evidence=[Evidence("vector", 0.5, "line")],
+    )
+    far_rule = FieldSpec(
+        "target-2-0001", 2, "His/her EPIC no.:", "text", BBox(12.96, 355, 578.38, 4),
+        "acroform-text", evidence=[Evidence("vector", 0.5, "line")],
+    )
+
+    merged = _merge_page_lanes(native, [near_rule, far_rule], [])
+
+    assert [field.id for field in merged] == ["F6-25_epic", "target-2-0001"]
+
+
 def test_analysis_merges_mixed_representation_pages(monkeypatch, tmp_path):
     source = Path(tmp_path) / "mixed.pdf"
     source.write_bytes(b"placeholder")

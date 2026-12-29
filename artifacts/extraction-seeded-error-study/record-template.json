@@ -1,0 +1,30 @@
+{
+  "schema": "pdf-field-lab.seeded-error-study.v1",
+  "reviewer": "",
+  "session_id": "",
+  "source_sha256": "",
+  "started_at": "",
+  "ended_at": "",
+  "outcomes": [
+    {
+      "seeded_key": "date",
+      "value_id": "",
+      "remediation": "",
+      "notes": ""
+    },
+    {
+      "seeded_key": "amount",
+      "value_id": "",
+      "remediation": "",
+      "notes": ""
+    },
+    {
+      "seeded_key": "invoice_number",
+      "value_id": "",
+      "remediation": "",
+      "notes": ""
+    }
+  ],
+  "ui_defects": [],
+  "notes": ""
+}
