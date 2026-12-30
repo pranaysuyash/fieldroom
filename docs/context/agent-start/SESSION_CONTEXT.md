@@ -1,6 +1,6 @@
 # Session Context
 
-- Generated: 2026-12-29T10:42:23Z
+- Generated: 2026-12-30T18:08:30Z
 - Project: `fieldroom`
 - Provider: `ollama`
 - Model: `nomic-embed-text`
@@ -13,7 +13,7 @@
 - Operating doctrine: `OPERATING_DOCTRINE.md` v8.3 (sha256 `52f261312ef146cc…`) — always applies
 - Project: `fieldroom`
 - Routing mechanism: agent-start doctrine-family router v1.1 (deterministic intent-signal model)
-- Generated at: 2026-12-29T10:42:23Z
+- Generated at: 2026-12-30T18:08:30Z
 - Generator: agent-start lib/doctrine_family.py
 
 Doctrine routing for this run (task intent not supplied; deferred):

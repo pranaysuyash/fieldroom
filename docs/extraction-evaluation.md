@@ -142,6 +142,45 @@ OCR word accuracy against the native text layer was **0.955** overall (page 1
 not evidence of invoice/report value accuracy; no permitted local invoice or
 report with value gold is in the repository.
 
+**Real public invoice probe (2026-12-30):** `invoice_EN16931.pdf` (1-page
+public Factur-X EN 16931 sample invoice from the `akretion/factur-x` test set,
+SHA-256 prefix `e340194b514e`, family `invoice`, split `held_out`) was scored
+against a hand-written local gold manifest of 16 key invoice fields: invoice
+number, 5 dates, 3 totals, 2 VAT numbers, 2 e-mails, 2 phones, and 1
+purchase-order reference. The raw PDF and gold manifest stayed in a local
+temporary directory and were deleted after the run; only this aggregate
+report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-eval.json`).
+
+| Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native text | 16 | 36 | 9 | 27 | 7 | 0.25 | 0.5625 | 0.3462 |
+| Rendered OCR (Tesseract) | 16 | 27 | 7 | 20 | 9 | 0.2593 | 0.4375 | 0.3256 |
+
+Native bbox validity was 1.0, grounding 0.8889 (8 of 9); OCR word accuracy was
+0.399 on this dense small-font page.
+
+Findings from this probe:
+
+- European decimal comma is misread: an amount written with a comma decimal
+  separator normalizes 100x too high (comma treated as a thousands
+  separator). All three gold totals were missed for this reason. Follow-up:
+  parse a comma decimal separator.
+- VAT exemption codes printed with a `VATEX` label are typed as `tax_id`;
+  the real VAT numbers and SIRETs were not extracted.
+- The invoice number was missed: the label and the value sit in separate text
+  blocks, so the label anchor does not reach the value.
+- One of two phones was missed (contact line without a label anchor), and the
+  purchase-order reference was missed.
+- Ten output amounts came from percentage-base text and duplicated totals,
+  which adds review work.
+- The sample carries 2 embedded attachments (the Factur-X XML and a delivery
+  note PDF), so the web upload lane would quarantine it as `embedded-files` by
+  policy; the evaluation CLI reads it directly and does not use that lane.
+- Limits: one document, and the gold list is one reviewer's key-field list, so
+  true but non-target values (line items, extra dates) count as false
+  positives (review burden). This is one sparse real probe, not a general
+  invoice accuracy claim.
+
 ### Seeded-error study protocol (`FFL-EXT-009`)
 
 A human reviewer needs the synthetic invoice/report flow. Seed or select one
@@ -184,9 +223,13 @@ complete (see above); real-document review burden remains unmeasured.
   Real-document seeded-error review remains unmeasured.
 - `FFL-EXT-010`: synthetic fixtures for OCR path, rotated page, multi-line
   label/value, negative vendor/locale cases, and split reporting are implemented
-  in tests. Phone normalization drops the leading `+` on international numbers
-  (found in the 2026-12-29 seeded-error review); fix and add a test. The local runner and real public-sample OCR probe are implemented;
-  real OCR quality on permitted invoice/report scans remains unmeasured;
+  in tests. Phone normalization keeps the leading `+` on international numbers
+  (fixed 2026-12-29 after the seeded-error review). The local runner, the real
+  public-sample OCR probe, and the 2026-12-30 real public invoice probe are
+  implemented. Open follow-ups from the invoice probe: comma-decimal amount
+  normalization, VAT exemption codes typed as `tax_id`, invoice-number label
+  and value in separate text blocks, and dense-page OCR quality. Real OCR
+  quality on scanned invoice/report documents remains unmeasured;
   `not_found`/ambiguity preset states are covered by
   `tests/test_extraction_presets.py`, not yet by an aggregate gold metric.
 - Repeated-row grouping (`line_items`, `relation.line_item.v1`) and manual

@@ -26,6 +26,15 @@ milestone-based semver.
   detected 3 of 3 seeded wrong values in 653 s with no misses.
 - Phone extraction (FFL-EXT-010): normalized phone values keep the leading `+`
   for international numbers instead of dropping it.
+- Real public invoice probe (FFL-EXT-010): the local evaluator ran on a public
+  Factur-X sample invoice with a local 16-field gold list (native precision
+  0.25, recall 0.5625; OCR precision 0.2593, recall 0.4375; OCR word accuracy
+  0.399). Aggregate report at
+  `artifacts/extraction-local-probe/2026-12-30-facturx-invoice-eval.json`; raw
+  PDF and gold were deleted after the run. Follow-ups: comma-decimal amounts,
+  VAT exemption codes typed as `tax_id`, invoice-number anchoring.
+- Commit-gate generated files (`OPERATING_DOCTRINE.md`, `docs/reviews/`) are
+  ignored in `.gitignore`.
 - Evaluator v2 (FFL-EVL-005): stable order-invariant matching,
   wrong-label failure class, and miss diagnostics.
 - Enforced review-receipt contract in the training gate (FFL-GOV-001).

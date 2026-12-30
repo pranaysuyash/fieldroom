@@ -1,0 +1,293 @@
+{
+  "schema": "pdf-field-lab.extraction-evaluation.v1",
+  "protocol": "permitted-local-document",
+  "id": "local-e340194b514e",
+  "family": "invoice",
+  "split": "held_out",
+  "source_sha256": "e340194b514ed7d01dfc7dca60ddc81bbee718756e29830dda227d65fe6de7f0",
+  "gold_expected_count": 16,
+  "native": {
+    "id": "local-e340194b514e",
+    "family": "invoice",
+    "split": "held_out",
+    "source_sha256": "e340194b514ed7d01dfc7dca60ddc81bbee718756e29830dda227d65fe6de7f0",
+    "expected_count": 16,
+    "predicted_count": 36,
+    "true_positive": 9,
+    "false_positive": 27,
+    "false_negative": 7,
+    "precision": 0.25,
+    "recall": 0.5625,
+    "f1": 0.3462,
+    "raw_exact_rate": 0.8889,
+    "normalized_exact_rate": 1.0,
+    "bbox_valid_rate": 1.0,
+    "grounding_rate": 0.8889,
+    "association_accuracy": null,
+    "not_found_accuracy": null,
+    "per_type": {
+      "amount": {
+        "expected": 3,
+        "predicted": 18,
+        "true_positive": 1,
+        "false_positive": 17,
+        "false_negative": 2,
+        "precision": 0.0556,
+        "recall": 0.3333,
+        "f1": 0.0952
+      },
+      "date": {
+        "expected": 5,
+        "predicted": 10,
+        "true_positive": 5,
+        "false_positive": 5,
+        "false_negative": 0,
+        "precision": 0.5,
+        "recall": 1.0,
+        "f1": 0.6667
+      },
+      "email": {
+        "expected": 2,
+        "predicted": 5,
+        "true_positive": 2,
+        "false_positive": 3,
+        "false_negative": 0,
+        "precision": 0.4,
+        "recall": 1.0,
+        "f1": 0.5714
+      },
+      "invoice_number": {
+        "expected": 1,
+        "predicted": 0,
+        "true_positive": 0,
+        "false_positive": 0,
+        "false_negative": 1,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "phone": {
+        "expected": 2,
+        "predicted": 1,
+        "true_positive": 1,
+        "false_positive": 0,
+        "false_negative": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6667
+      },
+      "reference_id": {
+        "expected": 1,
+        "predicted": 0,
+        "true_positive": 0,
+        "false_positive": 0,
+        "false_negative": 1,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "tax_id": {
+        "expected": 2,
+        "predicted": 2,
+        "true_positive": 0,
+        "false_positive": 2,
+        "false_negative": 2,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    },
+    "false_positive_types": [
+      "email",
+      "email",
+      "date",
+      "date",
+      "date",
+      "amount",
+      "date",
+      "date",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "tax_id",
+      "tax_id",
+      "amount",
+      "amount",
+      "amount",
+      "email"
+    ],
+    "missed_types": [
+      "invoice_number",
+      "amount",
+      "amount",
+      "tax_id",
+      "tax_id",
+      "phone",
+      "reference_id"
+    ],
+    "document_source": "native_text",
+    "warnings": [],
+    "latency_ms": 123.813,
+    "page_statuses": [
+      "extracted"
+    ]
+  },
+  "ocr": {
+    "id": "local-e340194b514e",
+    "family": "invoice",
+    "split": "held_out",
+    "source_sha256": "e340194b514ed7d01dfc7dca60ddc81bbee718756e29830dda227d65fe6de7f0",
+    "expected_count": 16,
+    "predicted_count": 27,
+    "true_positive": 7,
+    "false_positive": 20,
+    "false_negative": 9,
+    "precision": 0.2593,
+    "recall": 0.4375,
+    "f1": 0.3256,
+    "raw_exact_rate": 1.0,
+    "normalized_exact_rate": 1.0,
+    "bbox_valid_rate": 1.0,
+    "grounding_rate": 0.0,
+    "association_accuracy": null,
+    "not_found_accuracy": null,
+    "per_type": {
+      "amount": {
+        "expected": 3,
+        "predicted": 12,
+        "true_positive": 0,
+        "false_positive": 12,
+        "false_negative": 3,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "date": {
+        "expected": 5,
+        "predicted": 10,
+        "true_positive": 5,
+        "false_positive": 5,
+        "false_negative": 0,
+        "precision": 0.5,
+        "recall": 1.0,
+        "f1": 0.6667
+      },
+      "email": {
+        "expected": 2,
+        "predicted": 4,
+        "true_positive": 1,
+        "false_positive": 3,
+        "false_negative": 1,
+        "precision": 0.25,
+        "recall": 0.5,
+        "f1": 0.3333
+      },
+      "invoice_number": {
+        "expected": 1,
+        "predicted": 0,
+        "true_positive": 0,
+        "false_positive": 0,
+        "false_negative": 1,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "phone": {
+        "expected": 2,
+        "predicted": 1,
+        "true_positive": 1,
+        "false_positive": 0,
+        "false_negative": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6667
+      },
+      "reference_id": {
+        "expected": 1,
+        "predicted": 0,
+        "true_positive": 0,
+        "false_positive": 0,
+        "false_negative": 1,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "tax_id": {
+        "expected": 2,
+        "predicted": 0,
+        "true_positive": 0,
+        "false_positive": 0,
+        "false_negative": 2,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    },
+    "false_positive_types": [
+      "email",
+      "email",
+      "email",
+      "date",
+      "date",
+      "date",
+      "amount",
+      "date",
+      "date",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount",
+      "amount"
+    ],
+    "missed_types": [
+      "invoice_number",
+      "amount",
+      "amount",
+      "amount",
+      "tax_id",
+      "tax_id",
+      "email",
+      "phone",
+      "reference_id"
+    ],
+    "document_source": "ocr",
+    "warnings": [],
+    "latency_ms": 990.419,
+    "page_statuses": [
+      "extracted"
+    ],
+    "word_accuracy": {
+      "overall_word_accuracy": 0.399,
+      "pages": [
+        {
+          "page": 1,
+          "native_tokens": 837,
+          "ocr_tokens": 687,
+          "matched_tokens": 334,
+          "word_accuracy": 0.399
+        }
+      ]
+    }
+  },
+  "limitations": [
+    "Local documents and gold manifests stay outside tracked fixtures.",
+    "Only aggregate metrics, counts, and hashes are reported; no raw values.",
+    "Without a supplied gold manifest this run measures abstention and false positives only."
+  ]
+}
