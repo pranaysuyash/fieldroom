@@ -153,14 +153,15 @@ report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 16 | 40 | 12 | 28 | 4 | 0.3 | 0.75 | 0.4286 |
+| Native text | 16 | 41 | 13 | 28 | 3 | 0.3171 | 0.8125 | 0.4561 |
 | Rendered OCR (Tesseract) | 16 | 28 | 9 | 19 | 7 | 0.3214 | 0.5625 | 0.4091 |
 
-Native bbox validity was 1.0, grounding 0.8333 (10 of 12); OCR word accuracy was
-0.399 on this dense small-font page. Earlier runs the same day: after the comma
-fix, native precision 0.2778, recall 0.625; OCR precision 0.2963, recall 0.5;
-first run, native precision 0.25, recall 0.5625; OCR precision 0.2593,
-recall 0.4375.
+Native bbox validity was 1.0, grounding 0.8462 (11 of 13); OCR word accuracy was
+0.399 on this dense small-font page. Earlier runs the same day: after the
+VAT/SIRET fix, native precision 0.3, recall 0.75, OCR precision 0.3214,
+recall 0.5625; after the comma fix, native precision 0.2778, recall 0.625,
+OCR precision 0.2963, recall 0.5; first run, native precision 0.25,
+recall 0.5625, OCR precision 0.2593, recall 0.4375.
 
 Findings from this probe:
 
@@ -177,8 +178,13 @@ Findings from this probe:
   and SIRET numbers. Both gold VAT numbers now match (`tax_id` recall 1.0,
   2 of 2). Four extra `tax_id` suggestions remain: two SIRETs, a repeated
   VAT number, and one more VAT number in the footer.
-- The invoice number was missed: the label and the value sit in separate text
-  blocks, so the label anchor does not reach the value.
+- Invoice number (fixed 2026-12-30): the French label and its value sit in
+  separate text blocks, and the invoice-number rule knew only English labels.
+  The rule now accepts `facture` and the `n°`/`nº` number marker, so the label
+  and value match on one visual line and the gold number is extracted
+  (`invoice_number` 1 of 1; native recall 0.8125). The `N° DE FACTURE
+  ASSOCIÉE` line is not matched as this invoice's number. The OCR pass still
+  misses this number.
 - One of two phones was missed (contact line without a label anchor), and the
   purchase-order reference was missed.
 - 16 of 18 amount suggestions are duplicates or come from percentage-base
@@ -274,16 +280,18 @@ complete (see above); real-document review burden remains unmeasured.
   in tests. Phone normalization keeps the leading `+` on international numbers
   (fixed 2026-12-29 after the seeded-error review). The local runner, the real
   public-sample OCR probe, and the 2026-12-30 real public invoice probe are
-  implemented. Comma-decimal amount normalization is fixed (2026-12-30), and
-  `VATEX` exemption codes are no longer typed as `tax_id`; spaced French VAT
-  numbers and SIRET numbers are extracted (focused tests:
+  implemented. Comma-decimal amount normalization is fixed (2026-12-30),
+  `VATEX` exemption codes are no longer typed as `tax_id`, spaced French VAT
+  numbers and SIRET numbers are extracted, and a French invoice-number label
+  finds a value in a separate text block (focused tests:
   `test_amount_normalization_parses_european_decimal_commas`,
-  `test_vat_exemption_codes_are_not_tax_ids_and_vat_siret_are_extracted`).
+  `test_vat_exemption_codes_are_not_tax_ids_and_vat_siret_are_extracted`,
+  `test_french_invoice_number_label_finds_value_in_separate_block`).
   Both real public invoice probes (French Factur-X and US AWS samples) are
-  recorded above. Open follow-ups: invoice-number label and value in separate
-  text blocks, months-name dates with a space before the comma, a letters-only
-  tax-id false positive from a `VAT` word match, an account-number label rule,
-  and dense-page OCR quality. Real OCR
+  recorded above. Open follow-ups: months-name dates with a space before the
+  comma, a letters-only tax-id false positive from a `VAT` word match, an
+  account-number label rule, a tax-total line without a currency token, and
+  dense-page OCR quality. Real OCR
   quality on scanned invoice/report documents remains unmeasured;
   `not_found`/ambiguity preset states are covered by
   `tests/test_extraction_presets.py`, not yet by an aggregate gold metric.

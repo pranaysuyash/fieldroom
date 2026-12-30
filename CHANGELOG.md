@@ -50,6 +50,11 @@ milestone-based semver.
   PDF and gold were deleted after the run. Follow-ups: date with a space
   before the comma, account-number label, letters-only `tax_id` false
   positive.
+- Invoice-number extraction (FFL-EXT-010): the rule now accepts the French
+  `facture` label and the `n°`/`nº` number marker, so a label and a value in
+  separate text blocks match on one visual line. Focused test added; the
+  Factur-X invoice probe rerun now extracts the gold invoice number (native
+  precision 0.3171, recall 0.8125).
 - Commit-gate generated files (`OPERATING_DOCTRINE.md`, `docs/reviews/`) are
   ignored in `.gitignore`.
 - Evaluator v2 (FFL-EVL-005): stable order-invariant matching,

@@ -213,3 +213,25 @@ def test_phone_normalization_keeps_leading_plus_for_international_numbers():
     assert extraction._normalize_phone(match) == "+919876543210"
     assert extraction._normalize_kind("phone", "+91 98765 43210") == "+919876543210"
     assert extraction._normalize_kind("phone", "98765 43210") == "9876543210"
+
+
+def test_french_invoice_number_label_finds_value_in_separate_block(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "invoice-number-blocks.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Invoice document for services shown in this document.")
+    drawing.drawString(72, 700, "FACTURE N\u00b0 :")
+    drawing.drawString(260, 700, "F20260023")
+    drawing.drawString(72, 682, "N\u00b0 DE FACTURE ASSOCI\u00c9E : F20260003")
+    drawing.save()
+
+    report = extract_document(path)
+    numbers = _by_type(report.values, "invoice_number")
+
+    assert [value.normalized_value for value in numbers] == ["F20260023"]
+    assert numbers[0].method == "rule.identifier.invoice_number"
+
+    # The existing VATEX guard keeps the exemption code out of tax_id values.
+    assert all("VATEX" not in value.raw_text for value in _by_type(report.values, "tax_id"))

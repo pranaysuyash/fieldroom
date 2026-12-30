@@ -12,18 +12,18 @@
     "split": "held_out",
     "source_sha256": "e340194b514ed7d01dfc7dca60ddc81bbee718756e29830dda227d65fe6de7f0",
     "expected_count": 16,
-    "predicted_count": 40,
-    "true_positive": 12,
+    "predicted_count": 41,
+    "true_positive": 13,
     "false_positive": 28,
-    "false_negative": 4,
-    "precision": 0.3,
-    "recall": 0.75,
-    "f1": 0.4286,
-    "raw_exact_rate": 0.8333,
+    "false_negative": 3,
+    "precision": 0.3171,
+    "recall": 0.8125,
+    "f1": 0.4561,
+    "raw_exact_rate": 0.8462,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
-    "grounding_rate": 0.8333,
-    "association_accuracy": null,
+    "grounding_rate": 0.8462,
+    "association_accuracy": 0.0,
     "not_found_accuracy": null,
     "per_type": {
       "amount": {
@@ -58,13 +58,13 @@
       },
       "invoice_number": {
         "expected": 1,
-        "predicted": 0,
-        "true_positive": 0,
+        "predicted": 1,
+        "true_positive": 1,
         "false_positive": 0,
-        "false_negative": 1,
-        "precision": null,
-        "recall": 0.0,
-        "f1": 0.0
+        "false_negative": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
       },
       "phone": {
         "expected": 2,
@@ -128,14 +128,13 @@
       "tax_id"
     ],
     "missed_types": [
-      "invoice_number",
       "amount",
       "phone",
       "reference_id"
     ],
     "document_source": "native_text",
     "warnings": [],
-    "latency_ms": 122.764,
+    "latency_ms": 106.209,
     "page_statuses": [
       "extracted"
     ]
@@ -263,7 +262,7 @@
     ],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 943.915,
+    "latency_ms": 878.938,
     "page_statuses": [
       "extracted"
     ],
