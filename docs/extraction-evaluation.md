@@ -153,12 +153,14 @@ report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 16 | 36 | 10 | 26 | 6 | 0.2778 | 0.625 | 0.3846 |
-| Rendered OCR (Tesseract) | 16 | 27 | 8 | 19 | 8 | 0.2963 | 0.5 | 0.3721 |
+| Native text | 16 | 40 | 12 | 28 | 4 | 0.3 | 0.75 | 0.4286 |
+| Rendered OCR (Tesseract) | 16 | 28 | 9 | 19 | 7 | 0.3214 | 0.5625 | 0.4091 |
 
-Native bbox validity was 1.0, grounding 0.8 (8 of 10); OCR word accuracy was
-0.399 on this dense small-font page. First run before the comma fix (same day):
-native precision 0.25, recall 0.5625; OCR precision 0.2593, recall 0.4375.
+Native bbox validity was 1.0, grounding 0.8333 (10 of 12); OCR word accuracy was
+0.399 on this dense small-font page. Earlier runs the same day: after the comma
+fix, native precision 0.2778, recall 0.625; OCR precision 0.2963, recall 0.5;
+first run, native precision 0.25, recall 0.5625; OCR precision 0.2593,
+recall 0.4375.
 
 Findings from this probe:
 
@@ -168,8 +170,13 @@ Findings from this probe:
   token (total excluding tax and total including tax) match the gold values.
   The tax-total line has no currency token, so that gold amount is still
   missed.
-- VAT exemption codes printed with a `VATEX` label are typed as `tax_id`;
-  the real VAT numbers and SIRETs were not extracted.
+- VAT exemption codes (fixed 2026-12-30): codes printed with a `VATEX` label
+  were typed as `tax_id`. Tax-id label rules now need a word boundary after
+  the label, so `VATEX` no longer matches `VAT`. New label rules extract
+  French VAT numbers written with spaces (for example a `TVA intra` line)
+  and SIRET numbers. Both gold VAT numbers now match (`tax_id` recall 1.0,
+  2 of 2). Four extra `tax_id` suggestions remain: two SIRETs, a repeated
+  VAT number, and one more VAT number in the footer.
 - The invoice number was missed: the label and the value sit in separate text
   blocks, so the label anchor does not reach the value.
 - One of two phones was missed (contact line without a label anchor), and the
@@ -229,12 +236,13 @@ complete (see above); real-document review burden remains unmeasured.
   in tests. Phone normalization keeps the leading `+` on international numbers
   (fixed 2026-12-29 after the seeded-error review). The local runner, the real
   public-sample OCR probe, and the 2026-12-30 real public invoice probe are
-  implemented. Comma-decimal amount normalization is fixed (2026-12-30,
-  covered by
-  `tests/test_extraction.py::test_amount_normalization_parses_european_decimal_commas`).
-  Open follow-ups from the invoice probe: VAT exemption codes typed as
-  `tax_id`, invoice-number label and value in separate text blocks, and
-  dense-page OCR quality. Real OCR
+  implemented. Comma-decimal amount normalization is fixed (2026-12-30), and
+  `VATEX` exemption codes are no longer typed as `tax_id`; spaced French VAT
+  numbers and SIRET numbers are extracted (focused tests:
+  `test_amount_normalization_parses_european_decimal_commas`,
+  `test_vat_exemption_codes_are_not_tax_ids_and_vat_siret_are_extracted`).
+  Open follow-ups from the invoice probe: invoice-number label and value in
+  separate text blocks, and dense-page OCR quality. Real OCR
   quality on scanned invoice/report documents remains unmeasured;
   `not_found`/ambiguity preset states are covered by
   `tests/test_extraction_presets.py`, not yet by an aggregate gold metric.

@@ -183,6 +183,28 @@ def test_amount_normalization_parses_european_decimal_commas(tmp_path):
     assert extraction._normalize_kind("amount", "INR 2,400") == "INR 2400.00"
 
 
+def test_vat_exemption_codes_are_not_tax_ids_and_vat_siret_are_extracted(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "vat-siret.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Invoice totals for services shown in this document.")
+    drawing.drawString(72, 700, "VATEX-EU-79-C")
+    drawing.drawString(72, 682, "VATEX-EU-IC")
+    drawing.drawString(72, 664, "N\u00b0 TVA intra : FR 11 123 456 782")
+    drawing.drawString(72, 646, "SIRET : 12345678200077")
+    drawing.save()
+
+    report = extract_document(path)
+    tax_ids = _by_type(report.values, "tax_id")
+
+    assert sorted(value.normalized_value for value in tax_ids) == ["12345678200077", "FR11123456782"]
+    assert all("VATEX" not in value.raw_text for value in tax_ids)
+    assert all("EX-EU" not in value.normalized_value for value in tax_ids)
+    assert extraction._normalize_kind("tax_id", "FR 11 123 456 782") == "FR11123456782"
+
+
 def test_phone_normalization_keeps_leading_plus_for_international_numbers():
     import re
 

@@ -209,7 +209,7 @@ def _normalize_identifier(match: re.Match[str]) -> str | None:
 
 
 def _normalize_tax_id(match: re.Match[str]) -> str | None:
-    value = match.group("value").strip().strip(".,;:").upper()
+    value = re.sub(r"\s+", "", match.group("value")).strip(".,;:").upper()
     if len(value) < 6 or not re.fullmatch(r"[A-Z0-9][A-Z0-9\-/]{4,29}", value):
         return None
     return value
@@ -281,8 +281,27 @@ _RULES: tuple[_Rule, ...] = (
         "tax_id", "rule.tax_id.label_anchor", 0.88,
         re.compile(
             r"(?i)\b(?P<label>GSTIN|GST\s*(?:IN|No\.?|Number)|PAN|TIN|VAT\s*(?:No\.?|Number)?|"
-            r"Tax\s*ID|CIN|UEN|ABN|EIN|Registration\s*(?:No\.?|Number))\s*[:#\-]?\s*"
+            r"Tax\s*ID|CIN|UEN|ABN|EIN|Registration\s*(?:No\.?|Number))(?![A-Za-z])\s*[:#\-]?\s*"
             r"(?P<value>[A-Za-z0-9][A-Za-z0-9\-/]{5,19})\b"
+        ),
+        _normalize_tax_id,
+        label_group="label",
+    ),
+    _Rule(
+        "tax_id", "rule.tax_id.vat_label", 0.9,
+        re.compile(
+            r"(?i)\b(?P<label>(?:TVA|VAT)(?:\s*(?:intra(?:communautaire)?|No\.?|Number))?)"
+            r"(?![A-Za-z])\s*[:#\-]?\s*"
+            r"(?P<value>[A-Z]{2}\s?\d{2}(?:\s?\d{3}){3})\b"
+        ),
+        _normalize_tax_id,
+        label_group="label",
+    ),
+    _Rule(
+        "tax_id", "rule.tax_id.siret", 0.9,
+        re.compile(
+            r"(?i)\b(?P<label>SIRET)\s*[:#\-]?\s*"
+            r"(?P<value>\d{3}\s?\d{3}\s?\d{3}\s?\d{5})\b"
         ),
         _normalize_tax_id,
         label_group="label",
@@ -458,7 +477,7 @@ def _normalize_kind(kind: str, raw: str) -> str | None:
             return None
         return f"+{digits}" if text.startswith("+") else digits
     if kind == "tax_id":
-        cleaned = text.strip(".,;:").upper()
+        cleaned = re.sub(r"\s+", "", text).strip(".,;:").upper()
         return cleaned if re.fullmatch(r"[A-Z0-9][A-Z0-9\-/]{4,29}", cleaned) else None
     if kind == "identifier":
         cleaned = text.strip().strip(".,;:")

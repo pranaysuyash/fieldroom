@@ -38,6 +38,10 @@ milestone-based semver.
   comma followed by three digits stays a thousands separator. Focused test
   added; the public Factur-X invoice probe rerun matches both totals that
   carry a currency token (native precision 0.2778, recall 0.625).
+- Tax-id extraction (FFL-EXT-010): `VATEX` exemption codes are no longer typed
+  as `tax_id`; new label rules extract spaced French VAT numbers and SIRET
+  numbers. Focused test added; the Factur-X invoice probe rerun now matches
+  both gold VAT numbers (native precision 0.3, recall 0.75).
 - Commit-gate generated files (`OPERATING_DOCTRINE.md`, `docs/reviews/`) are
   ignored in `.gitignore`.
 - Evaluator v2 (FFL-EVL-005): stable order-invariant matching,
