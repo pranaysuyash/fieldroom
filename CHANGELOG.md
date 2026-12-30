@@ -33,6 +33,11 @@ milestone-based semver.
   `artifacts/extraction-local-probe/2026-12-30-facturx-invoice-eval.json`; raw
   PDF and gold were deleted after the run. Follow-ups: comma-decimal amounts,
   VAT exemption codes typed as `tax_id`, invoice-number anchoring.
+- Amount normalization (FFL-EXT-010): a comma decimal separator (for example
+  an amount written like a European total) now parses as a decimal point; a
+  comma followed by three digits stays a thousands separator. Focused test
+  added; the public Factur-X invoice probe rerun matches both totals that
+  carry a currency token (native precision 0.2778, recall 0.625).
 - Commit-gate generated files (`OPERATING_DOCTRINE.md`, `docs/reviews/`) are
   ignored in `.gitignore`.
 - Evaluator v2 (FFL-EVL-005): stable order-invariant matching,

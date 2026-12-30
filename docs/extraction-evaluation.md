@@ -153,26 +153,29 @@ report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 16 | 36 | 9 | 27 | 7 | 0.25 | 0.5625 | 0.3462 |
-| Rendered OCR (Tesseract) | 16 | 27 | 7 | 20 | 9 | 0.2593 | 0.4375 | 0.3256 |
+| Native text | 16 | 36 | 10 | 26 | 6 | 0.2778 | 0.625 | 0.3846 |
+| Rendered OCR (Tesseract) | 16 | 27 | 8 | 19 | 8 | 0.2963 | 0.5 | 0.3721 |
 
-Native bbox validity was 1.0, grounding 0.8889 (8 of 9); OCR word accuracy was
-0.399 on this dense small-font page.
+Native bbox validity was 1.0, grounding 0.8 (8 of 10); OCR word accuracy was
+0.399 on this dense small-font page. First run before the comma fix (same day):
+native precision 0.25, recall 0.5625; OCR precision 0.2593, recall 0.4375.
 
 Findings from this probe:
 
-- European decimal comma is misread: an amount written with a comma decimal
-  separator normalizes 100x too high (comma treated as a thousands
-  separator). All three gold totals were missed for this reason. Follow-up:
-  parse a comma decimal separator.
+- European decimal comma (fixed 2026-12-30): amounts written with a comma
+  decimal separator normalized 100x too high because the comma was treated
+  as a thousands separator. After the fix, both totals that carry a currency
+  token (total excluding tax and total including tax) match the gold values.
+  The tax-total line has no currency token, so that gold amount is still
+  missed.
 - VAT exemption codes printed with a `VATEX` label are typed as `tax_id`;
   the real VAT numbers and SIRETs were not extracted.
 - The invoice number was missed: the label and the value sit in separate text
   blocks, so the label anchor does not reach the value.
 - One of two phones was missed (contact line without a label anchor), and the
   purchase-order reference was missed.
-- Ten output amounts came from percentage-base text and duplicated totals,
-  which adds review work.
+- 16 of 18 amount suggestions are duplicates or come from percentage-base
+  text, which adds review work.
 - The sample carries 2 embedded attachments (the Factur-X XML and a delivery
   note PDF), so the web upload lane would quarantine it as `embedded-files` by
   policy; the evaluation CLI reads it directly and does not use that lane.
@@ -226,9 +229,12 @@ complete (see above); real-document review burden remains unmeasured.
   in tests. Phone normalization keeps the leading `+` on international numbers
   (fixed 2026-12-29 after the seeded-error review). The local runner, the real
   public-sample OCR probe, and the 2026-12-30 real public invoice probe are
-  implemented. Open follow-ups from the invoice probe: comma-decimal amount
-  normalization, VAT exemption codes typed as `tax_id`, invoice-number label
-  and value in separate text blocks, and dense-page OCR quality. Real OCR
+  implemented. Comma-decimal amount normalization is fixed (2026-12-30,
+  covered by
+  `tests/test_extraction.py::test_amount_normalization_parses_european_decimal_commas`).
+  Open follow-ups from the invoice probe: VAT exemption codes typed as
+  `tax_id`, invoice-number label and value in separate text blocks, and
+  dense-page OCR quality. Real OCR
   quality on scanned invoice/report documents remains unmeasured;
   `not_found`/ambiguity preset states are covered by
   `tests/test_extraction_presets.py`, not yet by an aggregate gold metric.

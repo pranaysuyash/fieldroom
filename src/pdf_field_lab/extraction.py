@@ -167,8 +167,24 @@ def _normalize_phone(match: re.Match[str]) -> str | None:
     return f"+{digits}" if raw.strip().startswith("+") else digits
 
 
+def _amount_decimal_text(raw: str) -> str:
+    """Turn a matched amount number into a dot-decimal string.
+
+    A comma is a decimal separator when it is followed by one or two digits
+    and there is no dot (for example "104,90"). Otherwise it is a thousands
+    separator (for example "1,250.50" or "2,400").
+    """
+    if "." in raw:
+        return raw.replace(",", "")
+    if re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+", raw):
+        return raw.replace(",", "")
+    if re.fullmatch(r"[0-9]+,[0-9]{1,2}", raw):
+        return raw.replace(",", ".")
+    return raw.replace(",", "")
+
+
 def _normalize_amount(match: re.Match[str]) -> str | None:
-    number = match.group("value").replace(",", "")
+    number = _amount_decimal_text(match.group("value"))
     try:
         amount = float(number)
     except ValueError:
@@ -416,7 +432,7 @@ def _parse_amount_text(raw: str) -> str | None:
     match = re.search(rf"(?P<currency>{_CURRENCY})?\s*(?P<value>{_AMOUNT_NUMBER})", raw.strip())
     if not match:
         return None
-    number = match.group("value").replace(",", "")
+    number = _amount_decimal_text(match.group("value"))
     try:
         amount = float(number)
     except ValueError:

@@ -156,6 +156,33 @@ def test_month_name_dates_and_currency_on_both_sides(tmp_path):
     assert _by_type(report.values, "phone") == []
 
 
+def test_amount_normalization_parses_european_decimal_commas(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "amounts-comma.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Invoice totals for services shown in this document.")
+    drawing.drawString(72, 700, "Total TTC 104,90 EUR")
+    drawing.drawString(72, 682, "Total HT 100,00 EUR")
+    drawing.drawString(72, 664, "Unit price EUR 0,50")
+    drawing.drawString(72, 646, "Fee INR 1,250.50")
+    drawing.drawString(72, 628, "Late fee USD 2,400")
+    drawing.save()
+
+    report = extract_document(path)
+    amounts = sorted(value.normalized_value for value in _by_type(report.values, "amount"))
+
+    assert "EUR 104.90" in amounts
+    assert "EUR 100.00" in amounts
+    assert "EUR 0.50" in amounts
+    assert "INR 1250.50" in amounts
+    assert "USD 2400.00" in amounts
+    assert extraction._normalize_kind("amount", "EUR 104,90") == "EUR 104.90"
+    assert extraction._normalize_kind("amount", "USD 1,250.50") == "USD 1250.50"
+    assert extraction._normalize_kind("amount", "INR 2,400") == "INR 2400.00"
+
+
 def test_phone_normalization_keeps_leading_plus_for_international_numbers():
     import re
 
