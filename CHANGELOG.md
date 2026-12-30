@@ -42,6 +42,14 @@ milestone-based semver.
   as `tax_id`; new label rules extract spaced French VAT numbers and SIRET
   numbers. Focused test added; the Factur-X invoice probe rerun now matches
   both gold VAT numbers (native precision 0.3, recall 0.75).
+- Second real public invoice probe (FFL-EXT-010): a US AWS invoice from the
+  `invoice-x/invoice2data` test fixtures scored against a local 10-field gold
+  list (native precision 0.4, recall 0.8; OCR precision 0.4091, recall 0.9;
+  OCR word accuracy 0.7147). Aggregate report at
+  `artifacts/extraction-local-probe/2026-12-30-aws-invoice-eval.json`; raw
+  PDF and gold were deleted after the run. Follow-ups: date with a space
+  before the comma, account-number label, letters-only `tax_id` false
+  positive.
 - Commit-gate generated files (`OPERATING_DOCTRINE.md`, `docs/reviews/`) are
   ignored in `.gitignore`.
 - Evaluator v2 (FFL-EVL-005): stable order-invariant matching,

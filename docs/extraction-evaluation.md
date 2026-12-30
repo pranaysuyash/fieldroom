@@ -191,6 +191,44 @@ Findings from this probe:
   positives (review burden). This is one sparse real probe, not a general
   invoice accuracy claim.
 
+**Second real public invoice probe (2026-12-30):** `AmazonWebServices.pdf`
+(1-page US invoice in USD from the public `invoice-x/invoice2data` test
+fixtures, SHA-256 prefix `2e21d50f59a9`, family `invoice`, split `held_out`,
+no active content) was scored against a hand-written local gold manifest of
+10 key fields: invoice number, invoice date, account number as `reference_id`,
+and 7 monetary values (total due, total for the invoice, tax, and four
+service-charge amounts). The raw PDF and gold manifest stayed in a local
+temporary directory and were deleted after the run; only the aggregate report
+is tracked (`artifacts/extraction-local-probe/2026-12-30-aws-invoice-eval.json`).
+
+| Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native text | 10 | 20 | 8 | 12 | 2 | 0.4 | 0.8 | 0.5333 |
+| Rendered OCR (Tesseract) | 10 | 22 | 9 | 13 | 1 | 0.4091 | 0.9 | 0.5625 |
+
+Native bbox validity was 1.0, grounding 0.75 (6 of 8); OCR word accuracy was
+0.7147.
+
+Findings from this probe:
+
+- US dollar amounts with a dot decimal and the invoice number work: the
+  invoice number matched once, and all 7 gold amounts matched (amount recall
+  1.0).
+- The month-name invoice date was missed in native text because the date has a
+  space before the comma. The OCR pass found the date but added 2 other date
+  suggestions.
+- The account number after its label was missed (no rule for that label);
+  `reference_id` recall was 0.
+- One false `tax_id` appeared: the label rule matched `VAT` followed by an
+  ordinary word in a sentence, and returned that word as a tax id. Tax-id
+  values made only of letters still pass the check.
+- 11 duplicate amount suggestions came from repeated totals and charge lines
+  (18 predicted amounts for 7 gold amounts).
+- Limits: one document, and the gold list is one reviewer's key-field list, so
+  true but non-target values (charges, repeated totals) count as false
+  positives (review burden). Together with the first probe this is one
+  French-locale and one US-locale invoice, not a general accuracy claim.
+
 ### Seeded-error study protocol (`FFL-EXT-009`)
 
 A human reviewer needs the synthetic invoice/report flow. Seed or select one
@@ -241,8 +279,11 @@ complete (see above); real-document review burden remains unmeasured.
   numbers and SIRET numbers are extracted (focused tests:
   `test_amount_normalization_parses_european_decimal_commas`,
   `test_vat_exemption_codes_are_not_tax_ids_and_vat_siret_are_extracted`).
-  Open follow-ups from the invoice probe: invoice-number label and value in
-  separate text blocks, and dense-page OCR quality. Real OCR
+  Both real public invoice probes (French Factur-X and US AWS samples) are
+  recorded above. Open follow-ups: invoice-number label and value in separate
+  text blocks, months-name dates with a space before the comma, a letters-only
+  tax-id false positive from a `VAT` word match, an account-number label rule,
+  and dense-page OCR quality. Real OCR
   quality on scanned invoice/report documents remains unmeasured;
   `not_found`/ambiguity preset states are covered by
   `tests/test_extraction_presets.py`, not yet by an aggregate gold metric.
