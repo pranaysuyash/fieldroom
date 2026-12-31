@@ -153,12 +153,13 @@ report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 16 | 25 | 16 | 9 | 0 | 0.64 | 1.0 | 0.7805 |
+| Native text | 16 | 23 | 16 | 7 | 0 | 0.6957 | 1.0 | 0.8205 |
 | Rendered OCR (Tesseract) | 16 | 18 | 10 | 8 | 6 | 0.5556 | 0.625 | 0.5882 |
 
 Native bbox validity was 1.0, grounding 0.875 (14 of 16); OCR word accuracy was
-0.399 on this dense small-font page. Earlier runs: after the currency-after-
-number fix, native 25 predicted / 16 TP / 9 FP / 0 FN (precision 0.64,
+0.399 on this dense small-font page. Earlier runs: after removing the SIRET
+rule from `tax_id`, native 23 predicted / 16 TP / 7 FP / 0 FN (precision
+0.6957, recall 1.0), OCR unchanged; after the currency-after-number fix, native 25 predicted / 16 TP / 9 FP / 0 FN (precision 0.64,
 recall 1.0), OCR 18 predicted / 10 TP / 8 FP / 6 FN (precision 0.5556,
 recall 0.625); after the space thousands fix, native 26 predicted /
 16 TP / 10 FP / 0 FN (precision 0.6154, recall 1.0), OCR same; after
@@ -241,9 +242,17 @@ Findings from this probe:
   produced two `tax_id` suggestions. The rule lane now keeps one suggestion
   per distinct normalized `tax_id` value per page, like dates and amounts.
   This removes 1 `tax_id` false positive (native predicted count 26 to 25,
-  precision 0.64, F1 0.7805); OCR counts are unchanged. 3 `tax_id` false
-  positives remain: two SIRET numbers and one VAT number in the footer.
-  Focused test: `test_repeated_vat_numbers_are_suggested_once_per_page`.
+  precision 0.64, F1 0.7805); OCR counts are unchanged. Focused test:
+  `test_repeated_vat_numbers_are_suggested_once_per_page`.
+- SIRET values (decided 2026-12-31): SIRET is a French business
+  registration number, not a VAT number, and the SIRET rule added 2 `tax_id`
+  false positives in this probe. The least disruptive option is to remove the
+  default SIRET rule. This keeps the entity types, review filters, and presets
+  unchanged; normal VAT label rules still extract VAT numbers. Native
+  predicted count drops 25 to 23 (7 FP, precision 0.6957, F1 0.8205); OCR
+  counts are unchanged. 1 `tax_id` false positive remains (one VAT number in
+  the footer). Focused tests: `test_siret_values_are_not_emitted_as_tax_ids`
+  and `test_vat_exemption_codes_are_not_tax_ids_and_vat_numbers_are_extracted`.
 - The sample carries 2 embedded attachments (the Factur-X XML and a delivery
   note PDF), so the web upload lane would quarantine it as `embedded-files` by
   policy; the evaluation CLI reads it directly and does not use that lane.
@@ -274,8 +283,8 @@ paths; only latency changed in the refreshed artifact. A second rerun on
 2026-12-31 (space thousands separator rule) kept the same counts and
 precision/recall/F1; native grounding is 0.875 (7 of 8) because the kept
 `$4.11` occurrence is not on the first source line that carries the gold
-value. A third rerun on 2026-12-31 (repeated `tax_id` dedupe) kept the same
-counts and metrics too. Both public invoice probes now match the current code. Earlier runs the same day: after the probe follow-up fixes, native 23
+value. Third and fourth reruns on 2026-12-31 (repeated `tax_id` dedupe, then
+SIRET removal) kept the same counts and metrics too. Both public invoice probes now match the current code. Earlier runs the same day: after the probe follow-up fixes, native 23
 predicted / 10 TP / 13 FP / 0 FN (precision 0.4348, recall 1.0), OCR 22
 predicted / 10 TP / 12 FP / 0 FN (precision 0.4545, recall 1.0); earlier,
 native precision 0.4, recall 0.8; OCR precision 0.4091, recall 0.9.
@@ -373,14 +382,15 @@ complete (see above); real-document review burden remains unmeasured.
   public-sample OCR probe, and the 2026-12-30 real public invoice probe are
   implemented. Comma-decimal amount normalization is fixed (2026-12-30),
   `VATEX` exemption codes are no longer typed as `tax_id`, spaced French VAT
-  numbers and SIRET numbers are extracted, a French invoice-number label
+  numbers are extracted and the default SIRET rule is removed, a French invoice-number label
   finds a value in a separate text block, a night-phone rule and a French
   purchase-order label extract the remaining Factur-X keys, a month-name date
   with a space before the comma is parsed, letters-only tax-id values are
   rejected, and an `Account number:` value two lines below its label is found
   (focused tests:
   `test_amount_normalization_parses_european_decimal_commas`,
-  `test_vat_exemption_codes_are_not_tax_ids_and_vat_siret_are_extracted`,
+  `test_vat_exemption_codes_are_not_tax_ids_and_vat_numbers_are_extracted`,
+  `test_siret_values_are_not_emitted_as_tax_ids`,
   `test_french_invoice_number_label_finds_value_in_separate_block`,
   `test_month_name_date_with_space_before_comma_is_extracted`,
   `test_letters_only_tax_id_value_is_rejected`,
