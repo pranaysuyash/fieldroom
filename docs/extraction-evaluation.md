@@ -222,9 +222,19 @@ Findings from this probe:
   currency-first amount rule now skips a currency token that follows a digit,
   with or without a space. This removes 3 amount false positives (native
   predicted count 29 to 26; OCR 20 to 18). Focused test:
-  `test_currency_after_number_does_not_start_new_amount`. 3 amount false
-  positives remain: the two context-skip items (DEEE line and flat penalty)
-  and a partial number from a space-grouped thousands value.
+  `test_currency_after_number_does_not_start_new_amount`.
+- Space thousands separator (fixed 2026-12-31): a value written with its
+  thousands groups in spaces (`50 000 EUR`) matched only its last group, so
+  the probe extracted a partial `EUR 0.00` amount. The amount pattern now
+  accepts space thousands groups, and a number after a digit and a space
+  cannot start a match. The probe now extracts one `EUR 50000.00` value and
+  no partial amount. This value is not in the 16-field gold list, so it still
+  counts as a false positive: native 26 predicted / 16 TP / 10 FP / 0 FN
+  (precision 0.6154, recall 1.0) and OCR 18 predicted / 10 TP / 8 FP / 6 FN
+  (precision 0.5556, recall 0.625), the same counts as the previous run.
+  Focused test: `test_space_thousands_amounts_are_not_split_into_partial_numbers`.
+  The two context-skip amount false positives (DEEE line and flat penalty)
+  remain.
 - The sample carries 2 embedded attachments (the Factur-X XML and a delivery
   note PDF), so the web upload lane would quarantine it as `embedded-files` by
   policy; the evaluation CLI reads it directly and does not use that lane.
@@ -251,8 +261,11 @@ is tracked (`artifacts/extraction-local-probe/2026-12-30-aws-invoice-eval.json`)
 Native bbox validity was 1.0, grounding 1.0 (8 of 8); OCR word accuracy was
 0.7147. A rerun on 2026-12-31 with the current rules (duplicate date/amount
 merging and the column-total rule) gave the same counts and metrics for both
-paths; only latency changed in the refreshed artifact. Both public invoice
-probes now match the current code. Earlier runs the same day: after the probe follow-up fixes, native 23
+paths; only latency changed in the refreshed artifact. A second rerun on
+2026-12-31 (space thousands separator rule) kept the same counts and
+precision/recall/F1; native grounding is 0.875 (7 of 8) because the kept
+`$4.11` occurrence is not on the first source line that carries the gold
+value. Both public invoice probes now match the current code. Earlier runs the same day: after the probe follow-up fixes, native 23
 predicted / 10 TP / 13 FP / 0 FN (precision 0.4348, recall 1.0), OCR 22
 predicted / 10 TP / 12 FP / 0 FN (precision 0.4545, recall 1.0); earlier,
 native precision 0.4, recall 0.8; OCR precision 0.4091, recall 0.9.

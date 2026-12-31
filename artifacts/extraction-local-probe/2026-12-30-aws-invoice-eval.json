@@ -22,7 +22,7 @@
     "raw_exact_rate": 1.0,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
-    "grounding_rate": 1.0,
+    "grounding_rate": 0.875,
     "association_accuracy": 0.5,
     "not_found_accuracy": null,
     "per_type": {
@@ -76,7 +76,7 @@
     ],
     "document_source": "native_text",
     "warnings": [],
-    "latency_ms": 122.247,
+    "latency_ms": 85.362,
     "page_statuses": [
       "extracted"
     ]
@@ -151,7 +151,7 @@
     ],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 673.989,
+    "latency_ms": 676.492,
     "page_statuses": [
       "extracted"
     ],

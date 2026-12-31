@@ -349,6 +349,27 @@ def test_currency_after_number_does_not_start_new_amount(tmp_path):
     assert all(value.raw_text != "EUR 10,00" for value in _by_type(report.values, "amount"))
 
 
+def test_space_thousands_amounts_are_not_split_into_partial_numbers(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "space-thousands.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Invoice totals for services shown in this document.")
+    drawing.drawString(72, 700, "Total HT 50 000 EUR")
+    drawing.drawString(72, 682, "Total TTC 1 250 000 EUR")
+    drawing.drawString(72, 664, "Remise 12 345,67 EUR")
+    drawing.save()
+
+    report = extract_document(path)
+    amounts = sorted(value.normalized_value for value in _by_type(report.values, "amount"))
+
+    assert amounts == ["EUR 12345.67", "EUR 1250000.00", "EUR 50000.00"]
+    assert all(value.raw_text != "000 EUR" for value in _by_type(report.values, "amount"))
+    assert extraction._normalize_kind("amount", "EUR 50 000") == "EUR 50000.00"
+    assert extraction._normalize_kind("amount", "EUR 1 250 000") == "EUR 1250000.00"
+
+
 def test_french_purchase_order_reference_and_contact_line_phone(tmp_path):
     from reportlab.pdfgen import canvas
 

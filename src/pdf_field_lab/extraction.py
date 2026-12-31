@@ -177,6 +177,8 @@ def _amount_decimal_text(raw: str) -> str:
     and there is no dot (for example "104,90"). Otherwise it is a thousands
     separator (for example "1,250.50" or "2,400").
     """
+    if re.fullmatch(r"[0-9]{1,3}(?: [0-9]{3})+(?:[.,][0-9]{1,2})?", raw):
+        raw = raw.replace(" ", "")
     if "." in raw:
         return raw.replace(",", "")
     if re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+", raw):
@@ -229,7 +231,7 @@ def _label_from(match: re.Match[str], group: str | None, fallback: str) -> str:
     return fallback
 
 
-_AMOUNT_NUMBER = r"(?:[0-9]{1,3}(?:,[0-9]{2,3})+|[0-9]+)(?:\.[0-9]{1,2})?"
+_AMOUNT_NUMBER = r"(?:[0-9]{1,3}(?: [0-9]{3})+(?:[.,][0-9]{1,2})?|[0-9]{1,3}(?:,[0-9]{2,3})+|[0-9]+)(?:\.[0-9]{1,2})?"
 _CURRENCY = r"(?:₹|Rs\.?|INR|USD|EUR|GBP|\$|€|£)"
 _MONTH_NAME = (
     r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|"
@@ -252,7 +254,7 @@ _RULES: tuple[_Rule, ...] = (
     ),
     _Rule(
         "amount", "rule.amount.v1", 0.86,
-        re.compile(rf"(?<![0-9A-Za-z])(?P<value>{_AMOUNT_NUMBER})\s*(?P<currency>{_CURRENCY})(?!\w)"),
+        re.compile(rf"(?<![0-9A-Za-z])(?<![0-9]\s)(?P<value>{_AMOUNT_NUMBER})\s*(?P<currency>{_CURRENCY})(?!\w)"),
         _normalize_amount,
         raw_full=True,
     ),
