@@ -50,7 +50,7 @@ REVIEW_STATES: tuple[str, ...] = (
 MIN_NATIVE_TEXT_CHARS = 40
 MAX_VALUES_PER_PAGE = 200
 # One review suggestion per distinct value per page for these high-repeat types.
-_SINGLE_VALUE_ENTITY_TYPES = frozenset({"date", "amount"})
+_SINGLE_VALUE_ENTITY_TYPES = frozenset({"date", "amount", "tax_id"})
 
 
 @dataclass(frozen=True)

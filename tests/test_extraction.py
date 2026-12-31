@@ -370,6 +370,27 @@ def test_space_thousands_amounts_are_not_split_into_partial_numbers(tmp_path):
     assert extraction._normalize_kind("amount", "EUR 1 250 000") == "EUR 1250000.00"
 
 
+def test_repeated_vat_numbers_are_suggested_once_per_page(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "repeated-vat.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Invoice totals for services shown in this document.")
+    drawing.drawString(72, 700, "N\u00b0 TVA intra : FR 11 123 456 782")
+    drawing.drawString(72, 682, "VAT No: FR 11 123 456 782")
+    drawing.drawString(72, 664, "VAT No: FR 05 987 654 321")
+    drawing.save()
+
+    report = extract_document(path)
+    tax_ids = _by_type(report.values, "tax_id")
+
+    assert sorted(value.normalized_value for value in tax_ids) == [
+        "FR05987654321", "FR11123456782"
+    ]
+    assert [value.normalized_value for value in tax_ids].count("FR11123456782") == 1
+
+
 def test_french_purchase_order_reference_and_contact_line_phone(tmp_path):
     from reportlab.pdfgen import canvas
 

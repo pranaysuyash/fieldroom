@@ -153,14 +153,16 @@ report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 16 | 26 | 16 | 10 | 0 | 0.6154 | 1.0 | 0.7619 |
+| Native text | 16 | 25 | 16 | 9 | 0 | 0.64 | 1.0 | 0.7805 |
 | Rendered OCR (Tesseract) | 16 | 18 | 10 | 8 | 6 | 0.5556 | 0.625 | 0.5882 |
 
 Native bbox validity was 1.0, grounding 0.875 (14 of 16); OCR word accuracy was
 0.399 on this dense small-font page. Earlier runs: after the currency-after-
-number fix, native 26 predicted / 16 TP / 10 FP / 0 FN (precision 0.6154,
+number fix, native 25 predicted / 16 TP / 9 FP / 0 FN (precision 0.64,
 recall 1.0), OCR 18 predicted / 10 TP / 8 FP / 6 FN (precision 0.5556,
-recall 0.625); after duplicate merging,
+recall 0.625); after the space thousands fix, native 26 predicted /
+16 TP / 10 FP / 0 FN (precision 0.6154, recall 1.0), OCR same; after
+duplicate merging,
 native 28 predicted / 15 TP / 13 FP / 1 FN (precision 0.5357, recall 0.9375),
 OCR 20 predicted / 10 TP / 10 FP / 6 FN (precision 0.5, recall 0.625); after
 the probe follow-up
@@ -235,6 +237,13 @@ Findings from this probe:
   Focused test: `test_space_thousands_amounts_are_not_split_into_partial_numbers`.
   The two context-skip amount false positives (DEEE line and flat penalty)
   remain.
+- Repeated tax ids (fixed 2026-12-31): a VAT number printed in two places
+  produced two `tax_id` suggestions. The rule lane now keeps one suggestion
+  per distinct normalized `tax_id` value per page, like dates and amounts.
+  This removes 1 `tax_id` false positive (native predicted count 26 to 25,
+  precision 0.64, F1 0.7805); OCR counts are unchanged. 3 `tax_id` false
+  positives remain: two SIRET numbers and one VAT number in the footer.
+  Focused test: `test_repeated_vat_numbers_are_suggested_once_per_page`.
 - The sample carries 2 embedded attachments (the Factur-X XML and a delivery
   note PDF), so the web upload lane would quarantine it as `embedded-files` by
   policy; the evaluation CLI reads it directly and does not use that lane.
@@ -265,7 +274,8 @@ paths; only latency changed in the refreshed artifact. A second rerun on
 2026-12-31 (space thousands separator rule) kept the same counts and
 precision/recall/F1; native grounding is 0.875 (7 of 8) because the kept
 `$4.11` occurrence is not on the first source line that carries the gold
-value. Both public invoice probes now match the current code. Earlier runs the same day: after the probe follow-up fixes, native 23
+value. A third rerun on 2026-12-31 (repeated `tax_id` dedupe) kept the same
+counts and metrics too. Both public invoice probes now match the current code. Earlier runs the same day: after the probe follow-up fixes, native 23
 predicted / 10 TP / 13 FP / 0 FN (precision 0.4348, recall 1.0), OCR 22
 predicted / 10 TP / 12 FP / 0 FN (precision 0.4545, recall 1.0); earlier,
 native precision 0.4, recall 0.8; OCR precision 0.4091, recall 0.9.

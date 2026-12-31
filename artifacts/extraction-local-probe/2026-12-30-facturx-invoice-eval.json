@@ -12,13 +12,13 @@
     "split": "held_out",
     "source_sha256": "e340194b514ed7d01dfc7dca60ddc81bbee718756e29830dda227d65fe6de7f0",
     "expected_count": 16,
-    "predicted_count": 26,
+    "predicted_count": 25,
     "true_positive": 16,
-    "false_positive": 10,
+    "false_positive": 9,
     "false_negative": 0,
-    "precision": 0.6154,
+    "precision": 0.64,
     "recall": 1.0,
-    "f1": 0.7619,
+    "f1": 0.7805,
     "raw_exact_rate": 0.875,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
@@ -88,20 +88,19 @@
       },
       "tax_id": {
         "expected": 2,
-        "predicted": 6,
+        "predicted": 5,
         "true_positive": 2,
-        "false_positive": 4,
+        "false_positive": 3,
         "false_negative": 0,
-        "precision": 0.3333,
+        "precision": 0.4,
         "recall": 1.0,
-        "f1": 0.5
+        "f1": 0.5714
       }
     },
     "false_positive_types": [
       "email",
       "tax_id",
       "email",
-      "tax_id",
       "tax_id",
       "amount",
       "amount",
@@ -112,7 +111,7 @@
     "missed_types": [],
     "document_source": "native_text",
     "warnings": [],
-    "latency_ms": 152.985,
+    "latency_ms": 133.261,
     "page_statuses": [
       "extracted"
     ]
@@ -228,7 +227,7 @@
     ],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 1187.519,
+    "latency_ms": 1021.314,
     "page_statuses": [
       "extracted"
     ],
