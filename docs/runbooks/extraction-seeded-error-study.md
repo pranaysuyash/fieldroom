@@ -46,15 +46,19 @@ removes prior sessions for this study filename.
 ```bash
 PDF_FIELD_LAB_REVIEWER=<reviewer-name> \
 PDF_FIELD_LAB_EXTRACTION_LABEL_STORE=/tmp/ffl-seeded-error-study/labels \
-PDF_FIELD_LAB_SESSION_TTL_SECONDS=28800 \
+PDF_FIELD_LAB_SESSION_TTL_SECONDS=604800 \
+PDF_FIELD_LAB_REVIEW_SESSION_TTL_SECONDS=604800 \
 uvicorn pdf_field_lab.server:app --host 127.0.0.1 --port 8799
 ```
 
-Set `PDF_FIELD_LAB_SESSION_TTL_SECONDS` higher for a human review. A seeded
-session with no saved decision uses the ordinary session TTL (1 hour by
-default). If the reviewer takes longer than that to save the first decision,
-the session is deleted and the study must be set up again. The 2026-12-29
-run lost its first session that way; 28800 (8 hours) was enough.
+Set both `PDF_FIELD_LAB_SESSION_TTL_SECONDS` and
+`PDF_FIELD_LAB_REVIEW_SESSION_TTL_SECONDS` to 604800 (7 days) for a human
+review. A seeded session with no saved decision uses the ordinary session
+TTL (1 hour by default). If the reviewer takes longer than that to save the
+first decision, the session is deleted and the study must be set up again.
+The 2026-12-29 run lost its first session at the 1-hour TTL. The 2026-12-31
+run lost the session again at the 8-hour TTL (28800) before review started.
+Use 7 days for both settings so a delay does not delete the session.
 
 Start the server **after** setup. On the first visit, upload
 `/tmp/ffl-seeded-error-study/seeded-error-invoice.pdf`. The same bytes resume
