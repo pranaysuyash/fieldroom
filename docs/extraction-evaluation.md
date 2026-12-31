@@ -237,7 +237,10 @@ is tracked (`artifacts/extraction-local-probe/2026-12-30-aws-invoice-eval.json`)
 | Rendered OCR (Tesseract) | 10 | 9 | 8 | 1 | 2 | 0.8889 | 0.8 | 0.8421 |
 
 Native bbox validity was 1.0, grounding 1.0 (8 of 8); OCR word accuracy was
-0.7147. Earlier runs the same day: after the probe follow-up fixes, native 23
+0.7147. A rerun on 2026-12-31 with the current rules (duplicate date/amount
+merging and the column-total rule) gave the same counts and metrics for both
+paths; only latency changed in the refreshed artifact. Both public invoice
+probes now match the current code. Earlier runs the same day: after the probe follow-up fixes, native 23
 predicted / 10 TP / 13 FP / 0 FN (precision 0.4348, recall 1.0), OCR 22
 predicted / 10 TP / 12 FP / 0 FN (precision 0.4545, recall 1.0); earlier,
 native precision 0.4, recall 0.8; OCR precision 0.4091, recall 0.9.

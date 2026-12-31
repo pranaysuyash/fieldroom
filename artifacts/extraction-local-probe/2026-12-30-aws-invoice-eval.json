@@ -76,7 +76,7 @@
     ],
     "document_source": "native_text",
     "warnings": [],
-    "latency_ms": 72.235,
+    "latency_ms": 122.247,
     "page_statuses": [
       "extracted"
     ]
@@ -151,7 +151,7 @@
     ],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 538.319,
+    "latency_ms": 673.989,
     "page_statuses": [
       "extracted"
     ],
