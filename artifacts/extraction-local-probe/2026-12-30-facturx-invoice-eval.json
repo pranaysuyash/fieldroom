@@ -12,13 +12,13 @@
     "split": "held_out",
     "source_sha256": "e340194b514ed7d01dfc7dca60ddc81bbee718756e29830dda227d65fe6de7f0",
     "expected_count": 16,
-    "predicted_count": 29,
+    "predicted_count": 26,
     "true_positive": 16,
-    "false_positive": 13,
+    "false_positive": 10,
     "false_negative": 0,
-    "precision": 0.5517,
+    "precision": 0.6154,
     "recall": 1.0,
-    "f1": 0.7111,
+    "f1": 0.7619,
     "raw_exact_rate": 0.875,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
@@ -28,13 +28,13 @@
     "per_type": {
       "amount": {
         "expected": 3,
-        "predicted": 9,
+        "predicted": 6,
         "true_positive": 3,
-        "false_positive": 6,
+        "false_positive": 3,
         "false_negative": 0,
-        "precision": 0.3333,
+        "precision": 0.5,
         "recall": 1.0,
-        "f1": 0.5
+        "f1": 0.6667
       },
       "date": {
         "expected": 5,
@@ -106,16 +106,13 @@
       "amount",
       "amount",
       "amount",
-      "amount",
-      "amount",
-      "amount",
       "email",
       "tax_id"
     ],
     "missed_types": [],
     "document_source": "native_text",
     "warnings": [],
-    "latency_ms": 122.457,
+    "latency_ms": 146.847,
     "page_statuses": [
       "extracted"
     ]
@@ -126,13 +123,13 @@
     "split": "held_out",
     "source_sha256": "e340194b514ed7d01dfc7dca60ddc81bbee718756e29830dda227d65fe6de7f0",
     "expected_count": 16,
-    "predicted_count": 20,
+    "predicted_count": 18,
     "true_positive": 10,
-    "false_positive": 10,
+    "false_positive": 8,
     "false_negative": 6,
-    "precision": 0.5,
+    "precision": 0.5556,
     "recall": 0.625,
-    "f1": 0.5556,
+    "f1": 0.5882,
     "raw_exact_rate": 0.8,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
@@ -142,13 +139,13 @@
     "per_type": {
       "amount": {
         "expected": 3,
-        "predicted": 6,
+        "predicted": 4,
         "true_positive": 1,
-        "false_positive": 5,
+        "false_positive": 3,
         "false_negative": 2,
-        "precision": 0.1667,
+        "precision": 0.25,
         "recall": 0.3333,
-        "f1": 0.2222
+        "f1": 0.2857
       },
       "date": {
         "expected": 5,
@@ -219,8 +216,6 @@
       "reference_id",
       "amount",
       "amount",
-      "amount",
-      "amount",
       "amount"
     ],
     "missed_types": [
@@ -233,7 +228,7 @@
     ],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 1066.692,
+    "latency_ms": 1166.134,
     "page_statuses": [
       "extracted"
     ],

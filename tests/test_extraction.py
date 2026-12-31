@@ -330,6 +330,25 @@ def test_duplicate_date_and_amount_values_are_suggested_once_per_page(tmp_path):
     assert emails == ["accounts@example.com", "accounts@example.com"]
 
 
+def test_currency_after_number_does_not_start_new_amount(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "currency-after-number.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Invoice totals for services shown in this document.")
+    drawing.drawString(72, 700, "Remise 100,00 EUR 10,00")
+    drawing.drawString(72, 682, "Total HT 100,00 EUR")
+    drawing.drawString(72, 664, "Unit price EUR 0,50")
+    drawing.save()
+
+    report = extract_document(path)
+    amounts = sorted(value.normalized_value for value in _by_type(report.values, "amount"))
+
+    assert amounts == ["EUR 0.50", "EUR 100.00"]
+    assert all(value.raw_text != "EUR 10,00" for value in _by_type(report.values, "amount"))
+
+
 def test_french_purchase_order_reference_and_contact_line_phone(tmp_path):
     from reportlab.pdfgen import canvas
 

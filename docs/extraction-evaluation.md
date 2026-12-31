@@ -153,11 +153,14 @@ report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 16 | 29 | 16 | 13 | 0 | 0.5517 | 1.0 | 0.7111 |
-| Rendered OCR (Tesseract) | 16 | 20 | 10 | 10 | 6 | 0.5 | 0.625 | 0.5556 |
+| Native text | 16 | 26 | 16 | 10 | 0 | 0.6154 | 1.0 | 0.7619 |
+| Rendered OCR (Tesseract) | 16 | 18 | 10 | 8 | 6 | 0.5556 | 0.625 | 0.5882 |
 
 Native bbox validity was 1.0, grounding 0.875 (14 of 16); OCR word accuracy was
-0.399 on this dense small-font page. Earlier runs: after duplicate merging,
+0.399 on this dense small-font page. Earlier runs: after the currency-after-
+number fix, native 26 predicted / 16 TP / 10 FP / 0 FN (precision 0.6154,
+recall 1.0), OCR 18 predicted / 10 TP / 8 FP / 6 FN (precision 0.5556,
+recall 0.625); after duplicate merging,
 native 28 predicted / 15 TP / 13 FP / 1 FN (precision 0.5357, recall 0.9375),
 OCR 20 predicted / 10 TP / 10 FP / 6 FN (precision 0.5, recall 0.625); after
 the probe follow-up
@@ -213,6 +216,15 @@ Findings from this probe:
   (all 5 match gold) and amounts from 18 to 8 (2 match gold); 6 amount false
   positives remain from percentage-base text and line-item details. The
   column-total rule adds the tax-total value back as a 9th amount suggestion.
+- Currency token after a number (fixed 2026-12-31): a currency token that
+  follows a number started a new amount, so percentage-base text such as a
+  number followed by `EUR` and another number produced a false amount. The
+  currency-first amount rule now skips a currency token that follows a digit,
+  with or without a space. This removes 3 amount false positives (native
+  predicted count 29 to 26; OCR 20 to 18). Focused test:
+  `test_currency_after_number_does_not_start_new_amount`. 3 amount false
+  positives remain: the two context-skip items (DEEE line and flat penalty)
+  and a partial number from a space-grouped thousands value.
 - The sample carries 2 embedded attachments (the Factur-X XML and a delivery
   note PDF), so the web upload lane would quarantine it as `embedded-files` by
   policy; the evaluation CLI reads it directly and does not use that lane.

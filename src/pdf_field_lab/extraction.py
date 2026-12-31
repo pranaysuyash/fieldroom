@@ -244,7 +244,9 @@ _RULES: tuple[_Rule, ...] = (
     ),
     _Rule(
         "amount", "rule.amount.v1", 0.86,
-        re.compile(rf"(?P<currency>{_CURRENCY})\s*(?P<value>{_AMOUNT_NUMBER})(?![0-9])"),
+        # A currency token that follows a number belongs to that number, so it
+        # must not start a new amount (for example "100,00 EUR 10,00").
+        re.compile(rf"(?<![0-9])(?<![0-9]\s)(?P<currency>{_CURRENCY})\s*(?P<value>{_AMOUNT_NUMBER})(?![0-9])"),
         _normalize_amount,
         raw_full=True,
     ),
