@@ -301,6 +301,19 @@ normalized value drops the leading `+` (open follow-up in `FFL-EXT-010`); a
 seeded session with no saved decision expires at the 1-hour session TTL, so
 the study server needs a longer TTL for a human review.
 
+**Agent re-check (2026-12-31):** the follow-up session for the phone `+` fix
+was set up twice, but no human review decisions were saved (the server log
+had no review requests). The assistant then completed the 9-row review
+through the local session API as reviewer `buffy-agent`, comparing each
+suggestion with the page text. All 3 seeded wrong values (date, amount,
+invoice number) were corrected and all 6 correct suggestions were accepted,
+including the phone value (`+919876543210` now keeps the leading `+`). Review
+time was 0 s because the decisions were saved in one batch, so this run is
+not human review-burden evidence. Result:
+`artifacts/extraction-seeded-error-study/study-result-2026-12-31-agent.json`.
+The 2026-12-29 human result stays at
+`artifacts/extraction-seeded-error-study/study-result.json`.
+
 **Study kit (added 2026-12-29):** `scripts/extraction_seeded_error_study.py`
 builds the synthetic invoice, seeds one date, one total amount, and one
 invoice number into a local review session, and scores the saved review
