@@ -12,39 +12,39 @@
     "split": "held_out",
     "source_sha256": "2e21d50f59a97b8c3778b238d14c9d7d15f74b8d021f819f1d2ede1f5412f81b",
     "expected_count": 10,
-    "predicted_count": 23,
-    "true_positive": 10,
-    "false_positive": 13,
-    "false_negative": 0,
-    "precision": 0.4348,
-    "recall": 1.0,
-    "f1": 0.6061,
+    "predicted_count": 9,
+    "true_positive": 8,
+    "false_positive": 1,
+    "false_negative": 2,
+    "precision": 0.8889,
+    "recall": 0.8,
+    "f1": 0.8421,
     "raw_exact_rate": 1.0,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
-    "grounding_rate": 0.8,
+    "grounding_rate": 1.0,
     "association_accuracy": 0.5,
     "not_found_accuracy": null,
     "per_type": {
       "amount": {
         "expected": 7,
-        "predicted": 18,
-        "true_positive": 7,
-        "false_positive": 11,
-        "false_negative": 0,
-        "precision": 0.3889,
-        "recall": 1.0,
-        "f1": 0.56
+        "predicted": 5,
+        "true_positive": 5,
+        "false_positive": 0,
+        "false_negative": 2,
+        "precision": 1.0,
+        "recall": 0.7143,
+        "f1": 0.8333
       },
       "date": {
         "expected": 1,
-        "predicted": 3,
+        "predicted": 2,
         "true_positive": 1,
-        "false_positive": 2,
+        "false_positive": 1,
         "false_negative": 0,
-        "precision": 0.3333,
+        "precision": 0.5,
         "recall": 1.0,
-        "f1": 0.5
+        "f1": 0.6667
       },
       "invoice_number": {
         "expected": 1,
@@ -68,24 +68,15 @@
       }
     },
     "false_positive_types": [
-      "date",
-      "date",
-      "amount",
-      "amount",
-      "amount",
-      "amount",
-      "amount",
-      "amount",
-      "amount",
-      "amount",
-      "amount",
+      "date"
+    ],
+    "missed_types": [
       "amount",
       "amount"
     ],
-    "missed_types": [],
     "document_source": "native_text",
     "warnings": [],
-    "latency_ms": 90.538,
+    "latency_ms": 72.235,
     "page_statuses": [
       "extracted"
     ]
@@ -96,14 +87,14 @@
     "split": "held_out",
     "source_sha256": "2e21d50f59a97b8c3778b238d14c9d7d15f74b8d021f819f1d2ede1f5412f81b",
     "expected_count": 10,
-    "predicted_count": 22,
-    "true_positive": 10,
-    "false_positive": 12,
-    "false_negative": 0,
-    "precision": 0.4545,
-    "recall": 1.0,
-    "f1": 0.625,
-    "raw_exact_rate": 0.9,
+    "predicted_count": 9,
+    "true_positive": 8,
+    "false_positive": 1,
+    "false_negative": 2,
+    "precision": 0.8889,
+    "recall": 0.8,
+    "f1": 0.8421,
+    "raw_exact_rate": 0.875,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
     "grounding_rate": 0.0,
@@ -112,23 +103,23 @@
     "per_type": {
       "amount": {
         "expected": 7,
-        "predicted": 17,
-        "true_positive": 7,
-        "false_positive": 10,
-        "false_negative": 0,
-        "precision": 0.4118,
-        "recall": 1.0,
-        "f1": 0.5833
+        "predicted": 5,
+        "true_positive": 5,
+        "false_positive": 0,
+        "false_negative": 2,
+        "precision": 1.0,
+        "recall": 0.7143,
+        "f1": 0.8333
       },
       "date": {
         "expected": 1,
-        "predicted": 3,
+        "predicted": 2,
         "true_positive": 1,
-        "false_positive": 2,
+        "false_positive": 1,
         "false_negative": 0,
-        "precision": 0.3333,
+        "precision": 0.5,
         "recall": 1.0,
-        "f1": 0.5
+        "f1": 0.6667
       },
       "invoice_number": {
         "expected": 1,
@@ -152,23 +143,15 @@
       }
     },
     "false_positive_types": [
-      "date",
-      "date",
-      "amount",
-      "amount",
-      "amount",
-      "amount",
-      "amount",
-      "amount",
-      "amount",
-      "amount",
+      "date"
+    ],
+    "missed_types": [
       "amount",
       "amount"
     ],
-    "missed_types": [],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 581.444,
+    "latency_ms": 538.319,
     "page_statuses": [
       "extracted"
     ],

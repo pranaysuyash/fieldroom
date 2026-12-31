@@ -63,6 +63,12 @@ milestone-based semver.
   line find the AWS account number. Focused tests added; both probes rerun:
   Factur-X native precision 0.3488, recall 0.9375 (OCR 0.3226, 0.625); AWS
   native precision 0.4348, recall 1.0 (OCR 0.4545, 1.0).
+- Duplicate date and amount suggestions (FFL-EXT-010): the rule lane keeps one
+  suggestion per distinct normalized date or amount value per page (first
+  occurrence in reading order). Focused test added; both public invoice probes
+  rerun: Factur-X native precision 0.5357, recall 0.9375 (OCR 0.5, 0.625); AWS
+  native precision 0.8889, recall 0.8 (OCR 0.8889, 0.8; recall drops because 2
+  gold entries repeat an amount value).
 - Commit-gate generated files (`OPERATING_DOCTRINE.md`, `docs/reviews/`) are
   ignored in `.gitignore`.
 - Evaluator v2 (FFL-EVL-005): stable order-invariant matching,

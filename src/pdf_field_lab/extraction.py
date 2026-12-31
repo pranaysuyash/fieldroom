@@ -49,6 +49,8 @@ REVIEW_STATES: tuple[str, ...] = (
 
 MIN_NATIVE_TEXT_CHARS = 40
 MAX_VALUES_PER_PAGE = 200
+# One review suggestion per distinct value per page for these high-repeat types.
+_SINGLE_VALUE_ENTITY_TYPES = frozenset({"date", "amount"})
 
 
 @dataclass(frozen=True)
@@ -901,6 +903,7 @@ def _extract_from_words(
 ) -> list[ExtractedValue]:
     values: list[ExtractedValue] = []
     seen: list[tuple[str, BBox]] = []
+    seen_values: set[tuple[str, str]] = set()
 
     def scan(line_words: list[dict[str, Any]], rules: tuple[_Rule, ...]) -> None:
         runs = _line_runs(line_words)
@@ -930,6 +933,9 @@ def _extract_from_words(
                 normalized = rule.normalize(match)
                 if normalized is None:
                     continue
+                dedupe = rule.entity_type in _SINGLE_VALUE_ENTITY_TYPES
+                if dedupe and (rule.entity_type, normalized) in seen_values:
+                    continue
                 bbox = _span_bbox(runs, start, end, page_width=page_width, page_height=page_height)
                 if bbox is None:
                     continue
@@ -939,6 +945,8 @@ def _extract_from_words(
                 if len(values) >= MAX_VALUES_PER_PAGE:
                     break
                 seen.append((rule.entity_type, bbox))
+                if dedupe:
+                    seen_values.add((rule.entity_type, normalized))
                 values.append(ExtractedValue(
                     id=f"ext-{page_number}-{len(values):04d}",
                     entity_type=rule.entity_type,

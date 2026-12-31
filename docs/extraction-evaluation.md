@@ -153,11 +153,14 @@ report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 16 | 43 | 15 | 28 | 1 | 0.3488 | 0.9375 | 0.5085 |
-| Rendered OCR (Tesseract) | 16 | 31 | 10 | 21 | 6 | 0.3226 | 0.625 | 0.4255 |
+| Native text | 16 | 28 | 15 | 13 | 1 | 0.5357 | 0.9375 | 0.6818 |
+| Rendered OCR (Tesseract) | 16 | 20 | 10 | 10 | 6 | 0.5 | 0.625 | 0.5556 |
 
 Native bbox validity was 1.0, grounding 0.8667 (13 of 15); OCR word accuracy was
-0.399 on this dense small-font page. Earlier runs: after the invoice-number
+0.399 on this dense small-font page. Earlier runs: after the probe follow-up
+fixes, native 43 predicted / 15 TP / 28 FP / 1 FN (precision 0.3488, recall
+0.9375), OCR 31 predicted / 10 TP / 21 FP / 6 FN (precision 0.3226, recall
+0.625); after the invoice-number
 fix, native precision 0.3171, recall 0.8125, OCR precision 0.3214,
 recall 0.5625; after the VAT/SIRET fix, native precision 0.3, recall 0.75,
 OCR precision 0.3214, recall 0.5625; after the comma fix, native precision
@@ -192,8 +195,12 @@ Findings from this probe:
   and the `bon de commande` label now extract both gold phones and the PO
   reference (phone 2 of 2, `reference_id` 1 of 1; native recall 0.9375). The
   only native miss left is the tax-total amount without a currency token.
-- 16 of 18 amount suggestions are duplicates or come from percentage-base
-  text, which adds review work.
+- Duplicate date and amount suggestions (fixed 2026-12-31): the rule lane now
+  keeps one suggestion per distinct normalized date or amount value per page
+  (first occurrence in reading order). Dates drop from 10 to 5 suggestions
+  (all 5 match gold) and amounts from 18 to 8 (2 match gold); 6 amount false
+  positives remain from percentage-base text and line-item details, and the
+  tax-total amount without a currency token is still missed.
 - The sample carries 2 embedded attachments (the Factur-X XML and a delivery
   note PDF), so the web upload lane would quarantine it as `embedded-files` by
   policy; the evaluation CLI reads it directly and does not use that lane.
@@ -214,12 +221,14 @@ is tracked (`artifacts/extraction-local-probe/2026-12-30-aws-invoice-eval.json`)
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 10 | 23 | 10 | 13 | 0 | 0.4348 | 1.0 | 0.6061 |
-| Rendered OCR (Tesseract) | 10 | 22 | 10 | 12 | 0 | 0.4545 | 1.0 | 0.625 |
+| Native text | 10 | 9 | 8 | 1 | 2 | 0.8889 | 0.8 | 0.8421 |
+| Rendered OCR (Tesseract) | 10 | 9 | 8 | 1 | 2 | 0.8889 | 0.8 | 0.8421 |
 
-Native bbox validity was 1.0, grounding 0.8 (8 of 10); OCR word accuracy was
-0.7147. Earlier run the same day: native precision 0.4, recall 0.8; OCR
-precision 0.4091, recall 0.9.
+Native bbox validity was 1.0, grounding 1.0 (8 of 8); OCR word accuracy was
+0.7147. Earlier runs the same day: after the probe follow-up fixes, native 23
+predicted / 10 TP / 13 FP / 0 FN (precision 0.4348, recall 1.0), OCR 22
+predicted / 10 TP / 12 FP / 0 FN (precision 0.4545, recall 1.0); earlier,
+native precision 0.4, recall 0.8; OCR precision 0.4091, recall 0.9.
 
 Findings from this probe:
 
@@ -228,10 +237,12 @@ Findings from this probe:
   1.0).
 - Month-name invoice date (fixed 2026-12-31): the date has a space before the
   comma. The month-name date rule and normalizer now accept it, so the
-  invoice date matches (date recall 1.0). Two extra date
-  suggestions remain: the total-due line repeats the date, and the billing
-  period ends with another month-name date. OCR now matches the invoice date
-  too, with the same 2 extra suggestions.
+  invoice date matches (date recall 1.0). Before dedupe, two extra date
+  suggestions remained: the total-due line repeats the date, and the billing
+  period ends with another month-name date. Duplicate-value merging now keeps
+  one date per distinct value, so the repeated invoice date is gone and only
+  the billing-period date stays as an extra date. OCR matches the invoice date
+  too, with the same one extra date.
 - Account number (fixed 2026-12-31): the value sits two lines below the
   `Account number:` label, after an unrelated heading. The `account` label
   was added, and label-line pairing now looks at the next line or the line
@@ -239,8 +250,14 @@ Findings from this probe:
 - Letters-only tax id (fixed 2026-12-31): a tax-id value now needs at least one
   digit, so a `VAT` label followed by an ordinary word yields no tax id. The
   false `tax_id` is gone.
-- 11 duplicate amount suggestions came from repeated totals and charge lines
-  (18 predicted amounts for 7 gold amounts).
+- Duplicate amount suggestions (fixed 2026-12-31): repeated totals and charge
+  lines produced 11 duplicate amount suggestions (18 predicted amounts for 7
+  gold amounts). The rule lane now keeps one suggestion per distinct normalized
+  amount value per page, so the probe predicts 5 amounts. This trades recall
+  for less review work: 2 gold entries repeat an amount already suggested (one
+  repeated total and one repeated service charge), so recall drops from 1.0 to
+  0.8 and those 2 entries are counted as misses. Only the billing-period date
+  stays as the one extra date.
 - Limits: one document, and the gold list is one reviewer's key-field list, so
   true but non-target values (charges, repeated totals) count as false
   positives (review burden). Together with the first probe this is one
@@ -307,8 +324,11 @@ complete (see above); real-document review burden remains unmeasured.
   `test_account_number_reference_is_found_two_lines_below_its_label`,
   `test_french_purchase_order_reference_and_contact_line_phone`).
   Both real public invoice probes (French Factur-X and US AWS samples) are
-  recorded above. Open follow-ups: a tax-total line without a currency token,
-  duplicate date and amount suggestions, and dense-page OCR quality. Real OCR
+  recorded above. Duplicate date and amount suggestions are merged to one
+  suggestion per distinct value per page (2026-12-31; focused test
+  `test_duplicate_date_and_amount_values_are_suggested_once_per_page`). Open
+  follow-ups: a tax-total line without a currency token and dense-page OCR
+  quality. Real OCR
   quality on scanned invoice/report documents remains unmeasured;
   `not_found`/ambiguity preset states are covered by
   `tests/test_extraction_presets.py`, not yet by an aggregate gold metric.

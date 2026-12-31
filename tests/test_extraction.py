@@ -281,6 +281,30 @@ def test_account_number_reference_is_found_two_lines_below_its_label(tmp_path):
     assert [value.normalized_value for value in _by_type(report.values, "invoice_number")] == ["42183017"]
 
 
+def test_duplicate_date_and_amount_values_are_suggested_once_per_page(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "duplicates.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Invoice summary for services shown on this statement.")
+    drawing.drawString(72, 700, "Invoice Date: 05/12/2026")
+    drawing.drawString(72, 682, "Due Date: 05/12/2026")
+    drawing.drawString(72, 664, "Service fee: USD 10.00")
+    drawing.drawString(72, 646, "Total: USD 10.00")
+    drawing.drawString(72, 628, "Other fee: USD 20.00")
+    drawing.drawString(72, 610, "Email: accounts@example.com")
+    drawing.drawString(72, 592, "Copy: accounts@example.com")
+    drawing.save()
+
+    report = extract_document(path)
+    assert [value.normalized_value for value in _by_type(report.values, "date")] == ["2026-12-05"]
+    amounts = sorted(value.normalized_value for value in _by_type(report.values, "amount"))
+    assert amounts == ["USD 10.00", "USD 20.00"]
+    emails = sorted(value.normalized_value for value in _by_type(report.values, "email"))
+    assert emails == ["accounts@example.com", "accounts@example.com"]
+
+
 def test_french_purchase_order_reference_and_contact_line_phone(tmp_path):
     from reportlab.pdfgen import canvas
 
