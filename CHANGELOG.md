@@ -55,6 +55,14 @@ milestone-based semver.
   separate text blocks match on one visual line. Focused test added; the
   Factur-X invoice probe rerun now extracts the gold invoice number (native
   precision 0.3171, recall 0.8125).
+- Probe follow-ups (FFL-EXT-010): a national phone rule (0X XX XX XX XX) and a
+  French `bon de commande` label extract the remaining Factur-X phone and PO
+  reference; month-name dates accept a space before the comma; tax-id values
+  need at least one digit, so a `VAT` word in a sentence yields no tax id; an
+  `Account number:` label and label-line pairing with the next or following
+  line find the AWS account number. Focused tests added; both probes rerun:
+  Factur-X native precision 0.3488, recall 0.9375 (OCR 0.3226, 0.625); AWS
+  native precision 0.4348, recall 1.0 (OCR 0.4545, 1.0).
 - Commit-gate generated files (`OPERATING_DOCTRINE.md`, `docs/reviews/`) are
   ignored in `.gitignore`.
 - Evaluator v2 (FFL-EVL-005): stable order-invariant matching,

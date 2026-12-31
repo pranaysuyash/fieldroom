@@ -153,15 +153,16 @@ report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 16 | 41 | 13 | 28 | 3 | 0.3171 | 0.8125 | 0.4561 |
-| Rendered OCR (Tesseract) | 16 | 28 | 9 | 19 | 7 | 0.3214 | 0.5625 | 0.4091 |
+| Native text | 16 | 43 | 15 | 28 | 1 | 0.3488 | 0.9375 | 0.5085 |
+| Rendered OCR (Tesseract) | 16 | 31 | 10 | 21 | 6 | 0.3226 | 0.625 | 0.4255 |
 
-Native bbox validity was 1.0, grounding 0.8462 (11 of 13); OCR word accuracy was
-0.399 on this dense small-font page. Earlier runs the same day: after the
-VAT/SIRET fix, native precision 0.3, recall 0.75, OCR precision 0.3214,
-recall 0.5625; after the comma fix, native precision 0.2778, recall 0.625,
-OCR precision 0.2963, recall 0.5; first run, native precision 0.25,
-recall 0.5625, OCR precision 0.2593, recall 0.4375.
+Native bbox validity was 1.0, grounding 0.8667 (13 of 15); OCR word accuracy was
+0.399 on this dense small-font page. Earlier runs: after the invoice-number
+fix, native precision 0.3171, recall 0.8125, OCR precision 0.3214,
+recall 0.5625; after the VAT/SIRET fix, native precision 0.3, recall 0.75,
+OCR precision 0.3214, recall 0.5625; after the comma fix, native precision
+0.2778, recall 0.625, OCR precision 0.2963, recall 0.5; first run, native
+precision 0.25, recall 0.5625, OCR precision 0.2593, recall 0.4375.
 
 Findings from this probe:
 
@@ -185,8 +186,12 @@ Findings from this probe:
   (`invoice_number` 1 of 1; native recall 0.8125). The `N° DE FACTURE
   ASSOCIÉE` line is not matched as this invoice's number. The OCR pass still
   misses this number.
-- One of two phones was missed (contact line without a label anchor), and the
-  purchase-order reference was missed.
+- Phone and purchase-order reference (fixed 2026-12-31): one phone sat in a
+  contact line without a direct label anchor, and the purchase order used the
+  French label `N° BON DE COMMANDE :`. A national phone rule (0X XX XX XX XX)
+  and the `bon de commande` label now extract both gold phones and the PO
+  reference (phone 2 of 2, `reference_id` 1 of 1; native recall 0.9375). The
+  only native miss left is the tax-total amount without a currency token.
 - 16 of 18 amount suggestions are duplicates or come from percentage-base
   text, which adds review work.
 - The sample carries 2 embedded attachments (the Factur-X XML and a delivery
@@ -209,25 +214,31 @@ is tracked (`artifacts/extraction-local-probe/2026-12-30-aws-invoice-eval.json`)
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 10 | 20 | 8 | 12 | 2 | 0.4 | 0.8 | 0.5333 |
-| Rendered OCR (Tesseract) | 10 | 22 | 9 | 13 | 1 | 0.4091 | 0.9 | 0.5625 |
+| Native text | 10 | 23 | 10 | 13 | 0 | 0.4348 | 1.0 | 0.6061 |
+| Rendered OCR (Tesseract) | 10 | 22 | 10 | 12 | 0 | 0.4545 | 1.0 | 0.625 |
 
-Native bbox validity was 1.0, grounding 0.75 (6 of 8); OCR word accuracy was
-0.7147.
+Native bbox validity was 1.0, grounding 0.8 (8 of 10); OCR word accuracy was
+0.7147. Earlier run the same day: native precision 0.4, recall 0.8; OCR
+precision 0.4091, recall 0.9.
 
 Findings from this probe:
 
 - US dollar amounts with a dot decimal and the invoice number work: the
   invoice number matched once, and all 7 gold amounts matched (amount recall
   1.0).
-- The month-name invoice date was missed in native text because the date has a
-  space before the comma. The OCR pass found the date but added 2 other date
-  suggestions.
-- The account number after its label was missed (no rule for that label);
-  `reference_id` recall was 0.
-- One false `tax_id` appeared: the label rule matched `VAT` followed by an
-  ordinary word in a sentence, and returned that word as a tax id. Tax-id
-  values made only of letters still pass the check.
+- Month-name invoice date (fixed 2026-12-31): the date has a space before the
+  comma. The month-name date rule and normalizer now accept it, so the
+  invoice date matches (date recall 1.0). Two extra date
+  suggestions remain: the total-due line repeats the date, and the billing
+  period ends with another month-name date. OCR now matches the invoice date
+  too, with the same 2 extra suggestions.
+- Account number (fixed 2026-12-31): the value sits two lines below the
+  `Account number:` label, after an unrelated heading. The `account` label
+  was added, and label-line pairing now looks at the next line or the line
+  after it; `reference_id` 1 of 1.
+- Letters-only tax id (fixed 2026-12-31): a tax-id value now needs at least one
+  digit, so a `VAT` label followed by an ordinary word yields no tax id. The
+  false `tax_id` is gone.
 - 11 duplicate amount suggestions came from repeated totals and charge lines
   (18 predicted amounts for 7 gold amounts).
 - Limits: one document, and the gold list is one reviewer's key-field list, so
@@ -282,16 +293,22 @@ complete (see above); real-document review burden remains unmeasured.
   public-sample OCR probe, and the 2026-12-30 real public invoice probe are
   implemented. Comma-decimal amount normalization is fixed (2026-12-30),
   `VATEX` exemption codes are no longer typed as `tax_id`, spaced French VAT
-  numbers and SIRET numbers are extracted, and a French invoice-number label
-  finds a value in a separate text block (focused tests:
+  numbers and SIRET numbers are extracted, a French invoice-number label
+  finds a value in a separate text block, a night-phone rule and a French
+  purchase-order label extract the remaining Factur-X keys, a month-name date
+  with a space before the comma is parsed, letters-only tax-id values are
+  rejected, and an `Account number:` value two lines below its label is found
+  (focused tests:
   `test_amount_normalization_parses_european_decimal_commas`,
   `test_vat_exemption_codes_are_not_tax_ids_and_vat_siret_are_extracted`,
-  `test_french_invoice_number_label_finds_value_in_separate_block`).
+  `test_french_invoice_number_label_finds_value_in_separate_block`,
+  `test_month_name_date_with_space_before_comma_is_extracted`,
+  `test_letters_only_tax_id_value_is_rejected`,
+  `test_account_number_reference_is_found_two_lines_below_its_label`,
+  `test_french_purchase_order_reference_and_contact_line_phone`).
   Both real public invoice probes (French Factur-X and US AWS samples) are
-  recorded above. Open follow-ups: months-name dates with a space before the
-  comma, a letters-only tax-id false positive from a `VAT` word match, an
-  account-number label rule, a tax-total line without a currency token, and
-  dense-page OCR quality. Real OCR
+  recorded above. Open follow-ups: a tax-total line without a currency token,
+  duplicate date and amount suggestions, and dense-page OCR quality. Real OCR
   quality on scanned invoice/report documents remains unmeasured;
   `not_found`/ambiguity preset states are covered by
   `tests/test_extraction_presets.py`, not yet by an aggregate gold metric.

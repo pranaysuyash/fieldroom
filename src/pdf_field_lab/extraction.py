@@ -143,6 +143,7 @@ _MONTH_FORMATS = (
 
 def _normalize_month_name(match: re.Match[str]) -> str | None:
     raw = " ".join(match.group("value").split())
+    raw = re.sub(r"\s*,\s*", ", ", raw)
     for fmt in _MONTH_FORMATS:
         try:
             return datetime.strptime(raw, fmt).date().isoformat()
@@ -212,6 +213,9 @@ def _normalize_tax_id(match: re.Match[str]) -> str | None:
     value = re.sub(r"\s+", "", match.group("value")).strip(".,;:").upper()
     if len(value) < 6 or not re.fullmatch(r"[A-Z0-9][A-Z0-9\-/]{4,29}", value):
         return None
+    # A tax id always has at least one digit; a plain word after "VAT" is not one.
+    if not any(char.isdigit() for char in value):
+        return None
     return value
 
 
@@ -261,7 +265,7 @@ _RULES: tuple[_Rule, ...] = (
     _Rule(
         "date", "rule.date.month_name", 0.88,
         re.compile(
-            rf"(?<!\w)(?P<value>(?:{_MONTH_NAME}\s+\d{{1,2}},?\s+(?:19|20)\d{{2}}|"
+            rf"(?<!\w)(?P<value>(?:{_MONTH_NAME}\s+\d{{1,2}}(?:\s*,\s*|\s+)(?:19|20)\d{{2}}|"
             rf"\d{{1,2}}\s+{_MONTH_NAME}\s+(?:19|20)\d{{2}}))(?!\w)"
         ),
         _normalize_month_name,
@@ -345,7 +349,16 @@ _RULES: tuple[_Rule, ...] = (
     _Rule(
         "reference_id", "rule.identifier.reference_id", 0.86,
         re.compile(
-            r"(?i)\b(?P<label>ref(?:erence)?|order|document|doc)\s*(?:no\.?|number|num|#)\s*[:#\-]?\s*"
+            r"(?i)\b(?P<label>ref(?:erence)?|order|document|doc|account)\s*(?:no\.?|number|num|#)\s*[:#\-]?\s*"
+            r"(?P<value>[A-Za-z0-9][A-Za-z0-9/_-]{1,29})\b"
+        ),
+        _normalize_identifier,
+        label_group="label",
+    ),
+    _Rule(
+        "reference_id", "rule.identifier.reference_id", 0.86,
+        re.compile(
+            r"(?i)\b(?P<label>(?:n\u00b0\s*)?bon\s+de\s+commande)\s*[:#]\s*"
             r"(?P<value>[A-Za-z0-9][A-Za-z0-9/_-]{1,29})\b"
         ),
         _normalize_identifier,
@@ -362,6 +375,11 @@ _RULES: tuple[_Rule, ...] = (
     _Rule(
         "phone", "rule.phone.international", 0.85,
         re.compile(r"(?<!\w)(?P<value>\+\d{1,3}[\s.\-]?\d[\d\s.\-]{6,16}\d)(?!\w)"),
+        _normalize_phone,
+    ),
+    _Rule(
+        "phone", "rule.phone.national", 0.8,
+        re.compile(r"(?<![\d+])(?P<value>0[1-9](?:[\s.\-]?\d{2}){4})(?![\d])"),
         _normalize_phone,
     ),
 )
@@ -420,7 +438,7 @@ _KIND_FOR_ENTITY = {
 }
 _EMAIL = r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"
 _KIND_VALUE_PATTERNS = {
-    "date": rf"(?:{_MONTH_NAME}\s+\d{{1,2}},?\s+(?:19|20)\d{{2}}|\d{{1,2}}\s+{_MONTH_NAME}\s+(?:19|20)\d{{2}}|(?:19|20)\d{{2}}[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])[-/.](?:0?[1-9]|1[0-2])[-/.](?:19|20)\d{{2}})",
+    "date": rf"(?:{_MONTH_NAME}\s+\d{{1,2}}(?:\s*,\s*|\s+)(?:19|20)\d{{2}}|\d{{1,2}}\s+{_MONTH_NAME}\s+(?:19|20)\d{{2}}|(?:19|20)\d{{2}}[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])[-/.](?:0?[1-9]|1[0-2])[-/.](?:19|20)\d{{2}})",
     "amount": rf"(?:{_CURRENCY}\s*{_AMOUNT_NUMBER}|{_AMOUNT_NUMBER}\s*{_CURRENCY}|{_AMOUNT_NUMBER})",
     "email": _EMAIL,
     "phone": r"\+?\d[\d \t().\-]{6,18}\d",
@@ -639,11 +657,12 @@ def _scan_anchored(
     lines = _word_lines(words)
     for line in lines:
         scan_line(line)
-    for first, second in zip(lines, lines[1:]):
-        first_text = " ".join(str(word["text"]) for word in first if str(word["text"])).strip()
-        if not first_text.endswith((":", "#")):
-            continue
-        scan_line([*first, *second])
+    for offset in (1, 2):
+        for first, later in zip(lines, lines[offset:]):
+            first_text = " ".join(str(word["text"]) for word in first if str(word["text"])).strip()
+            if not first_text.endswith((":", "#")):
+                continue
+            scan_line([*first, *later])
     return added, hits
 
 
@@ -937,14 +956,16 @@ def _extract_from_words(
     lines = _word_lines(words)
     for line in lines:
         scan(line, _RULES)
-    # A label line ending in ':' or '#' can carry its value on the next line.
+    # A label line ending in ':' or '#' can carry its value on the next line,
+    # or on the line after that when the next line is an unrelated heading.
     label_rules = tuple(rule for rule in _RULES if rule.label_group)
     if label_rules:
-        for first, second in zip(lines, lines[1:]):
-            first_text = " ".join(str(word["text"]) for word in first if str(word["text"])).strip()
-            if not first_text.endswith((":", "#")):
-                continue
-            scan([*first, *second], label_rules)
+        for offset in (1, 2):
+            for first, later in zip(lines, lines[offset:]):
+                first_text = " ".join(str(word["text"]) for word in first if str(word["text"])).strip()
+                if not first_text.endswith((":", "#")):
+                    continue
+                scan([*first, *later], label_rules)
     return values
 
 

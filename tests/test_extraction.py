@@ -235,3 +235,64 @@ def test_french_invoice_number_label_finds_value_in_separate_block(tmp_path):
 
     # The existing VATEX guard keeps the exemption code out of tax_id values.
     assert all("VATEX" not in value.raw_text for value in _by_type(report.values, "tax_id"))
+
+
+def test_month_name_date_with_space_before_comma_is_extracted(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "month-name-date.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Invoice Date: August 3 , 2014")
+    drawing.save()
+
+    report = extract_document(path)
+    assert [value.normalized_value for value in _by_type(report.values, "date")] == ["2014-08-03"]
+
+
+def test_letters_only_tax_id_value_is_rejected(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "vat-sentence.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "** This is not a VAT invoice (Not to be used for payment remittance)")
+    drawing.drawString(72, 702, "VAT No: FR 11 123 456 782")
+    drawing.save()
+
+    report = extract_document(path)
+    assert [value.normalized_value for value in _by_type(report.values, "tax_id")] == ["FR11123456782"]
+
+
+def test_account_number_reference_is_found_two_lines_below_its_label(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "account-number.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 700, "Account number:")
+    drawing.drawString(72, 684, "Invoice Summary")
+    drawing.drawString(72, 668, "296664039561")
+    drawing.drawString(72, 650, "Invoice Number: 42183017")
+    drawing.save()
+
+    report = extract_document(path)
+    assert [value.normalized_value for value in _by_type(report.values, "reference_id")] == ["296664039561"]
+    assert [value.normalized_value for value in _by_type(report.values, "invoice_number")] == ["42183017"]
+
+
+def test_french_purchase_order_reference_and_contact_line_phone(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "french-order-contact.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "N\u00b0 BON DE COMMANDE : PO201925478")
+    drawing.drawString(72, 700, "CONTACT : M. CONTACT, 01 02 03 54 87, seller@seller.com")
+    drawing.drawString(72, 682, "Contact: 01 01 25 45 87, buyer@buyer.com")
+    drawing.save()
+
+    report = extract_document(path)
+    assert [value.normalized_value for value in _by_type(report.values, "reference_id")] == ["PO201925478"]
+    phones = sorted(value.normalized_value for value in _by_type(report.values, "phone"))
+    assert phones == ["0101254587", "0102035487"]
