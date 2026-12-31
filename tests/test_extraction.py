@@ -411,6 +411,28 @@ def test_repeated_vat_numbers_are_suggested_once_per_page(tmp_path):
     assert [value.normalized_value for value in tax_ids].count("FR11123456782") == 1
 
 
+def test_amounts_in_deee_and_flat_penalty_context_are_skipped(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "amount-context-skip.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Invoice totals for services shown in this document.")
+    drawing.drawString(72, 700, "Total HT 100,00 EUR")
+    drawing.drawString(72, 682, "(BLU): DONT 0,50 EUR de DEEE")
+    drawing.drawString(
+        72, 664,
+        "Indemnit\u00e9 forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 \u20ac.",
+    )
+    drawing.save()
+
+    report = extract_document(path)
+    amounts = sorted(value.normalized_value for value in _by_type(report.values, "amount"))
+
+    assert amounts == ["EUR 100.00"]
+    assert all(value.raw_text not in {"0,50 EUR", "40 \u20ac"} for value in _by_type(report.values, "amount"))
+
+
 def test_french_purchase_order_reference_and_contact_line_phone(tmp_path):
     from reportlab.pdfgen import canvas
 

@@ -153,12 +153,14 @@ report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 16 | 23 | 16 | 7 | 0 | 0.6957 | 1.0 | 0.8205 |
-| Rendered OCR (Tesseract) | 16 | 18 | 10 | 8 | 6 | 0.5556 | 0.625 | 0.5882 |
+| Native text | 16 | 21 | 16 | 5 | 0 | 0.7619 | 1.0 | 0.8649 |
+| Rendered OCR (Tesseract) | 16 | 17 | 10 | 7 | 6 | 0.5882 | 0.625 | 0.6061 |
 
 Native bbox validity was 1.0, grounding 0.875 (14 of 16); OCR word accuracy was
-0.399 on this dense small-font page. Earlier runs: after removing the SIRET
-rule from `tax_id`, native 23 predicted / 16 TP / 7 FP / 0 FN (precision
+0.399 on this dense small-font page. Earlier runs: after the DEEE/penalty
+context skip, native 21 predicted / 16 TP / 5 FP / 0 FN (precision 0.7619,
+recall 1.0), OCR 17 predicted / 10 TP / 7 FP / 6 FN (precision 0.5882,
+recall 0.625); after removing the SIRET rule from `tax_id`, native 23 predicted / 16 TP / 7 FP / 0 FN (precision
 0.6957, recall 1.0), OCR unchanged; after the currency-after-number fix, native 25 predicted / 16 TP / 9 FP / 0 FN (precision 0.64,
 recall 1.0), OCR 18 predicted / 10 TP / 8 FP / 6 FN (precision 0.5556,
 recall 0.625); after the space thousands fix, native 26 predicted /
@@ -236,8 +238,14 @@ Findings from this probe:
   (precision 0.6154, recall 1.0) and OCR 18 predicted / 10 TP / 8 FP / 6 FN
   (precision 0.5556, recall 0.625), the same counts as the previous run.
   Focused test: `test_space_thousands_amounts_are_not_split_into_partial_numbers`.
-  The two context-skip amount false positives (DEEE line and flat penalty)
-  remain.
+- Context-skip amounts (fixed 2026-12-31): an eco-fee line and a flat
+  recovery penalty line carry amounts that are breakdown text, not invoice
+  totals or line amounts. Amount rules now skip a line that contains `DEEE`
+  or `Indemnit\u00e9 forfaitaire`. This removes 2 amount false positives (native
+  predicted count 23 to 21, precision 0.7619, F1 0.8649; OCR 17 predicted /
+  10 TP / 7 FP / 6 FN, precision 0.5882, F1 0.6061). Focused test:
+  `test_amounts_in_deee_and_flat_penalty_context_are_skipped`. 1 amount false
+  positive remains (a real value that is not in the gold list).
 - Repeated tax ids (fixed 2026-12-31): a VAT number printed in two places
   produced two `tax_id` suggestions. The rule lane now keeps one suggestion
   per distinct normalized `tax_id` value per page, like dates and amounts.
@@ -283,8 +291,8 @@ paths; only latency changed in the refreshed artifact. A second rerun on
 2026-12-31 (space thousands separator rule) kept the same counts and
 precision/recall/F1; native grounding is 0.875 (7 of 8) because the kept
 `$4.11` occurrence is not on the first source line that carries the gold
-value. Third and fourth reruns on 2026-12-31 (repeated `tax_id` dedupe, then
-SIRET removal) kept the same counts and metrics too. Both public invoice probes now match the current code. Earlier runs the same day: after the probe follow-up fixes, native 23
+value. Later reruns on 2026-12-31 (repeated `tax_id` dedupe, SIRET removal,
+then the DEEE/penalty context skip) kept the same counts and metrics too. Both public invoice probes now match the current code. Earlier runs the same day: after the probe follow-up fixes, native 23
 predicted / 10 TP / 13 FP / 0 FN (precision 0.4348, recall 1.0), OCR 22
 predicted / 10 TP / 12 FP / 0 FN (precision 0.4545, recall 1.0); earlier,
 native precision 0.4, recall 0.8; OCR precision 0.4091, recall 0.9.
@@ -401,7 +409,9 @@ complete (see above); real-document review burden remains unmeasured.
   suggestion per distinct value per page, and a bare tax-total amount under a
   `TOTAL TVA` header is extracted by column alignment (2026-12-31; focused
   tests `test_duplicate_date_and_amount_values_are_suggested_once_per_page`,
-  `test_tax_total_in_column_without_currency_token_is_extracted`). Open
+  `test_tax_total_in_column_without_currency_token_is_extracted`). Amount rules
+  skip lines that carry `DEEE` or `Indemnit\u00e9 forfaitaire` context (2026-12-31;
+  focused test `test_amounts_in_deee_and_flat_penalty_context_are_skipped`). Open
   follow-up: dense-page OCR quality. Real OCR
   quality on scanned invoice/report documents remains unmeasured;
   `not_found`/ambiguity preset states are covered by

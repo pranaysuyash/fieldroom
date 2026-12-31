@@ -51,6 +51,9 @@ MIN_NATIVE_TEXT_CHARS = 40
 MAX_VALUES_PER_PAGE = 200
 # One review suggestion per distinct value per page for these high-repeat types.
 _SINGLE_VALUE_ENTITY_TYPES = frozenset({"date", "amount", "tax_id"})
+# Amounts in these line contexts are breakdown or penalty text, not invoice
+# totals or line amounts.
+_AMOUNT_CONTEXT_SKIP = re.compile(r"(?i)\bDEEE\b|\bIndemnit[e\u00e9]\s+forfaitaire\b")
 
 
 @dataclass(frozen=True)
@@ -979,7 +982,10 @@ def _extract_from_words(
         if not runs:
             return
         line_text = " ".join(str(word["text"]) for word in line_words if str(word["text"]))
+        skip_amounts = bool(_AMOUNT_CONTEXT_SKIP.search(line_text))
         for rule in rules:
+            if skip_amounts and rule.entity_type == "amount":
+                continue
             for match in rule.pattern.finditer(line_text):
                 if "value" not in rule.pattern.groupindex:
                     continue
