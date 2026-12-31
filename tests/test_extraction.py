@@ -281,6 +281,31 @@ def test_account_number_reference_is_found_two_lines_below_its_label(tmp_path):
     assert [value.normalized_value for value in _by_type(report.values, "invoice_number")] == ["42183017"]
 
 
+def test_tax_total_in_column_without_currency_token_is_extracted(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "column-total.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 740, "Invoice totals for services shown in this document.")
+    drawing.drawString(330, 700, "TOTAL HT")
+    drawing.drawString(410, 700, "TOTAL TVA")
+    drawing.drawString(490, 700, "TOTAL TTC")
+    drawing.drawString(330, 682, "100,00")
+    drawing.drawString(420, 682, "4,90")
+    drawing.drawString(490, 682, "104,90")
+    drawing.drawString(72, 682, "Les reglements recus avant escompte.")
+    drawing.save()
+
+    report = extract_document(path)
+    amounts = _by_type(report.values, "amount")
+
+    assert [value.normalized_value for value in amounts] == ["4.90"]
+    assert amounts[0].raw_text == "4,90"
+    assert amounts[0].label == "TOTAL TVA"
+    assert amounts[0].method == "rule.amount.column_total"
+
+
 def test_duplicate_date_and_amount_values_are_suggested_once_per_page(tmp_path):
     from reportlab.pdfgen import canvas
 

@@ -69,6 +69,11 @@ milestone-based semver.
   rerun: Factur-X native precision 0.5357, recall 0.9375 (OCR 0.5, 0.625); AWS
   native precision 0.8889, recall 0.8 (OCR 0.8889, 0.8; recall drops because 2
   gold entries repeat an amount value).
+- Tax-total column value (FFL-EXT-010): a column-total rule extracts a bare
+  amount under a `TOTAL TVA`/`TOTAL VAT`/`TOTAL TAX`/`TOTAL GST` header when its
+  horizontal span overlaps the header label. Focused test added; the Factur-X
+  probe rerun now has native recall 1.0 and 0 misses (native precision 0.5517,
+  OCR unchanged at 0.5, 0.625).
 - Commit-gate generated files (`OPERATING_DOCTRINE.md`, `docs/reviews/`) are
   ignored in `.gitignore`.
 - Evaluator v2 (FFL-EVL-005): stable order-invariant matching,

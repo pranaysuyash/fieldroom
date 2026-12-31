@@ -793,6 +793,13 @@ _LINE_ITEM_NUMBER = re.compile(
     rf"(?<![A-Za-z0-9/_-])(?:(?P<currency>{_CURRENCY})\s*)?(?P<value>{_AMOUNT_NUMBER})(?![0-9])"
 )
 MAX_LINE_ITEMS_PER_PAGE = 100
+_TOTAL_TAX_COLUMN = re.compile(
+    r"(?i)\b(?P<label>TOTAL\s+(?:TVA|VAT|TAX|GST)|(?:TVA|VAT|TAX|GST)\s+TOTAL)\b"
+)
+_COLUMN_AMOUNT_TOKEN = re.compile(
+    rf"(?<![A-Za-z0-9])(?:(?P<currency>{_CURRENCY})\s*)?(?P<value>{_AMOUNT_NUMBER})(?![0-9])"
+)
+_COLUMN_TOTAL_VERTICAL_WINDOW = 40.0
 
 
 def _line_words_text(line: list[dict[str, Any]]) -> str:
@@ -893,6 +900,73 @@ def _extract_line_items(
     return items
 
 
+def _column_tax_total_candidates(
+    words: list[dict[str, Any]],
+    *,
+    page_number: int,
+    page_width: float,
+    page_height: float,
+    source: str,
+) -> list[dict[str, Any]]:
+    """Find a bare amount in a column under a TOTAL TVA/VAT/TAX header.
+
+    The value has no currency token of its own. Column membership is decided
+    by horizontal overlap with the header label on a line below the header.
+    """
+    lines = _word_lines(words)
+    candidates: list[dict[str, Any]] = []
+    for header_line in lines:
+        runs = _line_runs(header_line)
+        if not runs:
+            continue
+        header_text = " ".join(str(word["text"]) for word in header_line if str(word["text"]))
+        for match in _TOTAL_TAX_COLUMN.finditer(header_text):
+            columns = [word for word, start, end in runs
+                       if end > match.start() and start < match.end()]
+            if not columns:
+                continue
+            col_x0 = min(float(word["x0"]) for word in columns)
+            col_x1 = max(float(word["x1"]) for word in columns)
+            header_top = min(float(word["top"]) for word in columns)
+            label = " ".join(match.group("label").split())
+            for line in lines:
+                line_top = min(float(word["top"]) for word in line)
+                if not 2.0 <= line_top - header_top <= _COLUMN_TOTAL_VERTICAL_WINDOW:
+                    continue
+                line_runs = _line_runs(line)
+                line_text = " ".join(str(word["text"]) for word in line if str(word["text"]))
+                for token in _COLUMN_AMOUNT_TOKEN.finditer(line_text):
+                    token_words = [word for word, start, end in line_runs
+                                   if end > token.start() and start < token.end()]
+                    if not token_words:
+                        continue
+                    x0 = min(float(word["x0"]) for word in token_words)
+                    x1 = max(float(word["x1"]) for word in token_words)
+                    if x1 < col_x0 or x0 > col_x1:
+                        continue
+                    bbox = _span_bbox(
+                        line_runs, token.start(), token.end(),
+                        page_width=page_width, page_height=page_height)
+                    if bbox is None:
+                        continue
+                    raw = token.group(0).strip()
+                    normalized = _parse_amount_text(raw)
+                    if normalized is None:
+                        continue
+                    candidates.append({
+                        "entity_type": "amount",
+                        "raw_text": raw,
+                        "normalized_value": normalized,
+                        "label": label,
+                        "page": page_number,
+                        "bbox": bbox,
+                        "source": source,
+                        "method": "rule.amount.column_total",
+                        "confidence": 0.84,
+                    })
+    return candidates
+
+
 def _extract_from_words(
     words: list[dict[str, Any]],
     *,
@@ -974,6 +1048,33 @@ def _extract_from_words(
                 if not first_text.endswith((":", "#")):
                     continue
                 scan([*first, *later], label_rules)
+    for candidate in _column_tax_total_candidates(
+        words, page_number=page_number, page_width=page_width,
+        page_height=page_height, source=source,
+    ):
+        if len(values) >= MAX_VALUES_PER_PAGE:
+            break
+        key = (candidate["entity_type"], candidate["normalized_value"])
+        if key in seen_values:
+            continue
+        bbox = candidate["bbox"]
+        if any(kind == candidate["entity_type"] and _bbox_overlap_ratio(box, bbox) >= 0.6
+               for kind, box in seen):
+            continue
+        seen.append((candidate["entity_type"], bbox))
+        seen_values.add(key)
+        values.append(ExtractedValue(
+            id=f"ext-{page_number}-{len(values):04d}",
+            entity_type=candidate["entity_type"],
+            raw_text=candidate["raw_text"],
+            normalized_value=candidate["normalized_value"],
+            label=candidate["label"],
+            page=candidate["page"],
+            bbox=bbox,
+            source=candidate["source"],
+            method=candidate["method"],
+            confidence=candidate["confidence"],
+        ))
     return values
 
 

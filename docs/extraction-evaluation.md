@@ -153,11 +153,14 @@ report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 16 | 28 | 15 | 13 | 1 | 0.5357 | 0.9375 | 0.6818 |
+| Native text | 16 | 29 | 16 | 13 | 0 | 0.5517 | 1.0 | 0.7111 |
 | Rendered OCR (Tesseract) | 16 | 20 | 10 | 10 | 6 | 0.5 | 0.625 | 0.5556 |
 
-Native bbox validity was 1.0, grounding 0.8667 (13 of 15); OCR word accuracy was
-0.399 on this dense small-font page. Earlier runs: after the probe follow-up
+Native bbox validity was 1.0, grounding 0.875 (14 of 16); OCR word accuracy was
+0.399 on this dense small-font page. Earlier runs: after duplicate merging,
+native 28 predicted / 15 TP / 13 FP / 1 FN (precision 0.5357, recall 0.9375),
+OCR 20 predicted / 10 TP / 10 FP / 6 FN (precision 0.5, recall 0.625); after
+the probe follow-up
 fixes, native 43 predicted / 15 TP / 28 FP / 1 FN (precision 0.3488, recall
 0.9375), OCR 31 predicted / 10 TP / 21 FP / 6 FN (precision 0.3226, recall
 0.625); after the invoice-number
@@ -173,8 +176,8 @@ Findings from this probe:
   decimal separator normalized 100x too high because the comma was treated
   as a thousands separator. After the fix, both totals that carry a currency
   token (total excluding tax and total including tax) match the gold values.
-  The tax-total line has no currency token, so that gold amount is still
-  missed.
+  The tax-total value had no currency token; it is handled by the column-total
+  rule below.
 - VAT exemption codes (fixed 2026-12-30): codes printed with a `VATEX` label
   were typed as `tax_id`. Tax-id label rules now need a word boundary after
   the label, so `VATEX` no longer matches `VAT`. New label rules extract
@@ -195,12 +198,21 @@ Findings from this probe:
   and the `bon de commande` label now extract both gold phones and the PO
   reference (phone 2 of 2, `reference_id` 1 of 1; native recall 0.9375). The
   only native miss left is the tax-total amount without a currency token.
+- Tax-total column value (fixed 2026-12-31): the tax-total amount sits in a
+  column under a `TOTAL TVA` header and has no currency token. A column-total
+  rule now finds a numeric value on a line below a `TOTAL TVA`/`TOTAL VAT`/
+  `TOTAL TAX`/`TOTAL GST` header when its horizontal span overlaps the header
+  label. The value is emitted as `amount` with method
+  `rule.amount.column_total` and label `TOTAL TVA`; because no currency is
+  printed on the value, its normalized value is a plain decimal number. Native
+  recall is now 1.0 with 0 misses (3 of 3 amounts). The OCR pass still misses
+  this value.
 - Duplicate date and amount suggestions (fixed 2026-12-31): the rule lane now
   keeps one suggestion per distinct normalized date or amount value per page
   (first occurrence in reading order). Dates drop from 10 to 5 suggestions
   (all 5 match gold) and amounts from 18 to 8 (2 match gold); 6 amount false
-  positives remain from percentage-base text and line-item details, and the
-  tax-total amount without a currency token is still missed.
+  positives remain from percentage-base text and line-item details. The
+  column-total rule adds the tax-total value back as a 9th amount suggestion.
 - The sample carries 2 embedded attachments (the Factur-X XML and a delivery
   note PDF), so the web upload lane would quarantine it as `embedded-files` by
   policy; the evaluation CLI reads it directly and does not use that lane.
@@ -325,10 +337,11 @@ complete (see above); real-document review burden remains unmeasured.
   `test_french_purchase_order_reference_and_contact_line_phone`).
   Both real public invoice probes (French Factur-X and US AWS samples) are
   recorded above. Duplicate date and amount suggestions are merged to one
-  suggestion per distinct value per page (2026-12-31; focused test
-  `test_duplicate_date_and_amount_values_are_suggested_once_per_page`). Open
-  follow-ups: a tax-total line without a currency token and dense-page OCR
-  quality. Real OCR
+  suggestion per distinct value per page, and a bare tax-total amount under a
+  `TOTAL TVA` header is extracted by column alignment (2026-12-31; focused
+  tests `test_duplicate_date_and_amount_values_are_suggested_once_per_page`,
+  `test_tax_total_in_column_without_currency_token_is_extracted`). Open
+  follow-up: dense-page OCR quality. Real OCR
   quality on scanned invoice/report documents remains unmeasured;
   `not_found`/ambiguity preset states are covered by
   `tests/test_extraction_presets.py`, not yet by an aggregate gold metric.
