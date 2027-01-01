@@ -153,14 +153,19 @@ report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 16 | 23 | 16 | 7 | 0 | 0.6957 | 1.0 | 0.8205 |
-| Rendered OCR (Tesseract) | 16 | 18 | 10 | 8 | 6 | 0.5556 | 0.625 | 0.5882 |
+| Native text | 16 | 18 | 16 | 2 | 0 | 0.8889 | 1.0 | 0.9412 |
+| Rendered OCR (Tesseract, 150 dpi, `--psm 6`) | 16 | 15 | 10 | 5 | 6 | 0.6667 | 0.625 | 0.6452 |
+| Rendered OCR (300 dpi, `--psm 11`) | 16 | 18 | 15 | 3 | 1 | 0.8333 | 0.9375 | 0.8824 |
 
-Native bbox validity was 1.0, grounding 0.875 (14 of 16); OCR word accuracy was
-0.399 on this dense small-font page. Earlier runs: after the email context
+Native bbox validity was 1.0, grounding 0.875 (14 of 16). OCR word accuracy
+was 0.399 at 150 dpi and 0.9068 at 300 dpi. Earlier runs: after the email context
 skip, native 23 predicted / 16 TP / 7 FP / 0 FN (precision 0.6957,
 recall 1.0), OCR 18 predicted / 10 TP / 8 FP / 6 FN (precision 0.5556,
-recall 0.625); after adding the SIREN rule, native 26 predicted / 16 TP /
+recall 0.625); after the last false-positive fixes and the OCR fallback,
+native 18 predicted / 16 TP / 2 FP / 0 FN (precision 0.8889, recall 1.0,
+F1 0.9412), default OCR 15 predicted / 10 TP / 5 FP / 6 FN (precision
+0.6667, recall 0.625), 300 dpi `--psm 11` OCR 18 predicted / 15 TP / 3 FP /
+1 FN (precision 0.8333, recall 0.9375, F1 0.8824); after adding the SIREN rule, native 26 predicted / 16 TP /
 10 FP / 0 FN (precision 0.6154, recall 1.0), OCR 20 predicted / 10 TP /
 10 FP / 6 FN (precision 0.5, recall 0.625); after adding SIRET back as its own `siret` type, native 23 predicted / 16 TP / 7 FP / 0 FN
 (precision 0.6957, recall 1.0), OCR unchanged; after the DEEE/penalty
@@ -279,6 +284,35 @@ Findings from this probe:
   precision 0.6957, F1 0.8205; OCR 20 to 18 predicted, 8 FP, precision
   0.5556, F1 0.5882). Focused test:
   `test_emails_in_electronic_address_and_website_footer_lines_are_skipped`.
+- SIREN values removed (fixed 2026-12-31): SIREN numbers are not invoice
+  party fields and appeared only as false positives (3 suggestions). The
+  SIREN rule is removed; the `siret` type stays for 14-digit SIRET numbers.
+  This removes 3 false positives. The 2 remaining SIRET suggestions are not
+  in the gold list. After the three false-positive fixes in this section,
+  native is 18 predicted / 16 TP / 2 FP / 0 FN (precision 0.8889, F1
+  0.9412). Focused test updated:
+  `test_siret_values_are_extracted_as_their_own_type`.
+- Website footer VAT number (fixed 2026-12-31): a VAT number printed on the
+  legal footer line with a website is skipped by `tax_id` rules. This removes
+  the last `tax_id` false positive (`tax_id` 2 predicted / 2 TP / 0 FP).
+  Focused test: `test_vat_number_in_website_footer_line_is_skipped`.
+- Share capital amount (fixed 2026-12-31): a legal footer line `au capital
+  de 50 000 EUR` is not an invoice total. Amount rules now also skip a line
+  that contains `au capital`. This removes the last native amount false
+  positive (`amount` 3 predicted / 3 TP / 0 FP). Focused test:
+  `test_amounts_in_share_capital_line_are_skipped`.
+- OCR high-resolution measurement and total fallback (added 2026-12-31): the
+  local probe now also reports an `ocr_high_res` section at 300 dpi with
+  `--psm 11`, and the CLI accepts `--ocr-dpi` and `--ocr-psm`. At 300 dpi
+  `--psm 11` OCR recovers the invoice number and both previously missed
+  totals (18 predicted / 15 TP / 3 FP / 1 FN, precision 0.8333, recall
+  0.9375, F1 0.8824). A narrow OCR-only fallback (`rule.amount.ocr_total`)
+  reads a bare decimal total under a `TOTAL HT` or `NET A PAYER` header when
+  the page prints one currency token, and adds that currency; it was needed
+  for the 100,00 total. The 150 dpi `--psm 6` pass is 15 predicted / 10 TP /
+  5 FP / 6 FN (precision 0.6667, recall 0.625). One date is still missed at
+  300 dpi, and 2 `siret` plus 1 `amount` suggestions remain extra. Focused
+  test: `test_ocr_bare_total_under_total_header_uses_page_currency`.
 - The sample carries 2 embedded attachments (the Factur-X XML and a delivery
   note PDF), so the web upload lane would quarantine it as `embedded-files` by
   policy; the evaluation CLI reads it directly and does not use that lane.
@@ -316,6 +350,40 @@ as `TOTAL HT` or `NET A PAYER` when the currency token is on another line,
 and (b) a tax-total value when the `TOTAL TVA` header words are present but
 misaligned; add a focused test for each fallback. Do not add general digit
 repair.
+
+**Third real public invoice probe (2026-12-31):** `NetpresseInvoice.pdf`
+(1-page French invoice from the public `invoice-x/invoice2data` test
+fixtures, SHA-256 prefix `c7711ffe4f0c`, family `invoice`, split `held_out`)
+was scored against a hand-written local gold manifest of 9 key fields:
+invoice number, invoice date, dossier number as `reference_id`, 3 totals,
+seller email, seller phone, and SIRET. The raw PDF and gold manifest stayed in
+a local temporary directory and were deleted after the run; only the
+aggregate report is tracked
+(`artifacts/extraction-local-probe/2026-12-31-netpresse-invoice-eval.json`).
+
+| Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native text | 9 | 16 | 8 | 8 | 1 | 0.5 | 0.8889 | 0.64 |
+| Rendered OCR (150 dpi, `--psm 6`) | 9 | 15 | 7 | 8 | 2 | 0.4667 | 0.7778 | 0.5833 |
+| Rendered OCR (300 dpi, `--psm 11`) | 9 | 14 | 8 | 6 | 1 | 0.5714 | 0.8889 | 0.6957 |
+
+Native grounding was 1.0 (8 of 8); OCR word accuracy was 0.9433 at 150 dpi
+and 0.8138 at 300 dpi. Findings:
+
+- The three totals, the invoice date, the seller email, the seller phone, and
+  the SIRET matched on the native path. The `Indemnité forfaitaire` penalty
+  amount and the `au capital de 10 000€` share-capital amount are skipped by
+  the new rules, so those lines add no false positives.
+- The `Numéro de dossier : 365146` field is not extracted; the reference
+  label list has no `dossier` label. This is the one native miss.
+- The invoice number repeats in the footer, and `invoice_number` is not in
+  the per-page value dedupe set, so the footer repeat is an extra suggestion.
+- Line-item unit prices and the line-item date (0,75 €, 3,50 €, 0 €, and
+  06/12/2022) are true values outside the key-field gold list; they count as
+  6 extra amount/date suggestions. One extra phone suggestion remains.
+- Limits: one more French invoice layout, one reviewer's key-field gold
+  list. It shows which rules generalize (totals, dates, comma decimals,
+  footer skips) and which labels do not (`dossier`).
 
 **Second real public invoice probe (2026-12-30):** `AmazonWebServices.pdf`
 (1-page US invoice in USD from the public `invoice-x/invoice2data` test
@@ -453,8 +521,13 @@ complete (see above); real-document review burden remains unmeasured.
   `test_letters_only_tax_id_value_is_rejected`,
   `test_account_number_reference_is_found_two_lines_below_its_label`,
   `test_french_purchase_order_reference_and_contact_line_phone`).
-  Both real public invoice probes (French Factur-X and US AWS samples) are
-  recorded above. Duplicate date and amount suggestions are merged to one
+  Both real public invoice probes (French Factur-X and US AWS samples) plus
+  the 2026-12-31 Netpresse invoice probe are recorded above. The SIREN rule
+  is removed (SIRET only) and VAT numbers on website footer lines and
+  amounts on share-capital lines are skipped (2026-12-31; focused tests
+  `test_siret_values_are_extracted_as_their_own_type`,
+  `test_vat_number_in_website_footer_line_is_skipped`,
+  `test_amounts_in_share_capital_line_are_skipped`). Duplicate date and amount suggestions are merged to one
   suggestion per distinct value per page, and a bare tax-total amount under a
   `TOTAL TVA` header is extracted by column alignment (2026-12-31; focused
   tests `test_duplicate_date_and_amount_values_are_suggested_once_per_page`,
@@ -462,12 +535,16 @@ complete (see above); real-document review burden remains unmeasured.
   skip lines that carry `DEEE` or `Indemnit\u00e9 forfaitaire` context (2026-12-31;
   focused test `test_amounts_in_deee_and_flat_penalty_context_are_skipped`).
   Email rules skip lines with `(EM)` or a web address (2026-12-31; focused
-  test `test_emails_in_electronic_address_and_website_footer_lines_are_skipped`).
-  Open follow-up: dense-page OCR quality (see the OCR miss investigation
-  above: 150 dpi resolution, label marker misreads, flattened columns, and a
-  currency token on another line; 300 dpi with `--psm 11` raises word
-  accuracy to 0.907 but does not recover the two missed amounts). Real OCR
-  quality on scanned invoice/report documents remains unmeasured;
+  test   `test_emails_in_electronic_address_and_website_footer_lines_are_skipped`).
+  The local probe now reports a 300 dpi `--psm 11` OCR comparison
+  (`ocr_high_res`) and the CLI accepts `--ocr-dpi`/`--ocr-psm`; a narrow
+  OCR-only total fallback recovers a bare total under a `TOTAL HT` or
+  `NET A PAYER` header with the single page currency (2026-12-31; focused
+  test `test_ocr_bare_total_under_total_header_uses_page_currency`). The
+  Factur-X high-resolution OCR pass is 15 of 16 TP with 1 date miss. Real OCR
+  quality on scanned invoice/report documents remains unmeasured; the
+  Netpresse probe adds an open `dossier` reference label and an
+  `invoice_number` footer repeat to review;
   `not_found`/ambiguity preset states are covered by
   `tests/test_extraction_presets.py`, not yet by an aggregate gold metric.
 - Repeated-row grouping (`line_items`, `relation.line_item.v1`) and manual

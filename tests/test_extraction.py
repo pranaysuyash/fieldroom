@@ -91,7 +91,7 @@ def test_text_poor_page_without_ocr_reports_explicit_support_state(tmp_path, mon
     drawing.showPage()
     drawing.save()
 
-    def _unavailable(path_, page_number, dpi=150):
+    def _unavailable(path_, page_number, dpi=150, psm=6):
         raise ImportError("tesseract not installed")
 
     monkeypatch.setattr(extraction, "_ocr_page_words", _unavailable)
@@ -112,7 +112,7 @@ def test_text_poor_page_uses_ocr_fallback_with_ocr_source(tmp_path, monkeypatch)
     drawing.showPage()
     drawing.save()
 
-    def _fake_ocr(path_, page_number, dpi=150):
+    def _fake_ocr(path_, page_number, dpi=150, psm=6):
         words = [
             {"text": "Invoice", "x0": 72.0, "top": 90.0, "x1": 110.0, "bottom": 102.0},
             {"text": "No:", "x0": 114.0, "top": 90.0, "x1": 136.0, "bottom": 102.0},
@@ -226,13 +226,11 @@ def test_siret_values_are_extracted_as_their_own_type(tmp_path):
 
     assert [value.normalized_value for value in _by_type(values, "tax_id")] == ["FR11123456782"]
     assert sorted(value.normalized_value for value in sirets) == [
-        "12345678200077", "552100554", "98765432100029"
+        "12345678200077", "98765432100029"
     ]
-    by_value = {value.normalized_value: value for value in sirets}
-    assert by_value["12345678200077"].label == "SIRET"
-    assert by_value["12345678200077"].method == "rule.siret.v1"
-    assert by_value["552100554"].label == "SIREN"
-    assert by_value["552100554"].method == "rule.siren.v1"
+    assert all(value.label == "SIRET" for value in sirets)
+    assert all(value.method == "rule.siret.v1" for value in sirets)
+    assert all("552100554" not in (value.normalized_value or "") for value in values)
     assert "siret" in extraction.ENTITY_TYPES
     assert all(value.entity_type != "tax_id" for value in sirets)
 
@@ -463,6 +461,70 @@ def test_emails_in_electronic_address_and_website_footer_lines_are_skipped(tmp_p
     emails = sorted(value.normalized_value for value in _by_type(report.values, "email"))
 
     assert emails == ["buyer@buyer.com", "seller@seller.com"]
+
+
+def test_vat_number_in_website_footer_line_is_skipped(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "vat-footer-skip.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Invoice totals for services shown in this document.")
+    drawing.drawString(72, 700, "VAT No: FR 11 123 456 782")
+    drawing.drawString(72, 682, "35 rue a moi, Ville Pays - footer@masociete.fr - www.masociete.fr - TVA : FR32 123 456 789")
+    drawing.save()
+
+    report = extract_document(path)
+    tax_ids = _by_type(report.values, "tax_id")
+
+    assert [value.normalized_value for value in tax_ids] == ["FR11123456782"]
+
+
+def test_amounts_in_share_capital_line_are_skipped(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "capital-skip.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Invoice totals for services shown in this document.")
+    drawing.drawString(72, 700, "Total 100,00 EUR")
+    drawing.drawString(72, 682, "FOURNISSEUR SARL au capital de 50 000 EUR - RCS 123 456 782")
+    drawing.save()
+
+    report = extract_document(path)
+    amounts = _by_type(report.values, "amount")
+
+    assert [value.normalized_value for value in amounts] == ["EUR 100.00"]
+
+
+def test_ocr_bare_total_under_total_header_uses_page_currency(tmp_path, monkeypatch):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "ocr-total.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.showPage()
+    drawing.save()
+
+    def _fake_ocr(path_, page_number, dpi=150, psm=6):
+        words = [
+            {"text": "EUR", "x0": 72.0, "top": 60.0, "x1": 94.0, "bottom": 72.0},
+            {"text": "TOTAL", "x0": 360.0, "top": 200.0, "x1": 390.0, "bottom": 212.0},
+            {"text": "HT", "x0": 392.0, "top": 200.0, "x1": 406.0, "bottom": 212.0},
+            {"text": "TOTAL", "x0": 411.0, "top": 200.0, "x1": 440.0, "bottom": 212.0},
+            {"text": "TVA", "x0": 442.0, "top": 200.0, "x1": 460.0, "bottom": 212.0},
+            {"text": "100,00", "x0": 368.0, "top": 218.0, "x1": 390.0, "bottom": 230.0},
+            {"text": "4,90", "x0": 420.0, "top": 218.0, "x1": 436.0, "bottom": 230.0},
+        ]
+        return words, 612.0, 792.0
+
+    monkeypatch.setattr(extraction, "_ocr_page_words", _fake_ocr)
+    report = extract_document(path)
+    amounts = sorted(value.normalized_value for value in _by_type(report.values, "amount"))
+
+    assert amounts == ["4.90", "EUR 100.00"]
+    assert {value.method for value in _by_type(report.values, "amount")} == {
+        "rule.amount.column_total", "rule.amount.ocr_total",
+    }
 
 
 def test_french_purchase_order_reference_and_contact_line_phone(tmp_path):

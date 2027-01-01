@@ -54,10 +54,15 @@ MAX_VALUES_PER_PAGE = 200
 _SINGLE_VALUE_ENTITY_TYPES = frozenset({"date", "amount", "tax_id", "siret"})
 # Amounts in these line contexts are breakdown or penalty text, not invoice
 # totals or line amounts.
-_AMOUNT_CONTEXT_SKIP = re.compile(r"(?i)\bDEEE\b|\bIndemnit[e\u00e9]\s+forfaitaire\b")
+_AMOUNT_CONTEXT_SKIP = re.compile(
+    r"(?i)\bDEEE\b|\bIndemnit[e\u00e9]\s+forfaitaire\b|\bau capital\b"
+)
 # Emails on electronic-address metadata lines or website footer lines are
 # extra address text, not the invoice contact email.
 _EMAIL_CONTEXT_SKIP = re.compile(r"(?i)\(EM\)|\bwww\.|https?://")
+# A VAT number on a website footer line is the company footer, not an invoice
+# party tax id.
+_TAX_ID_CONTEXT_SKIP = re.compile(r"(?i)\bwww\.|https?://")
 
 
 @dataclass(frozen=True)
@@ -319,15 +324,6 @@ _RULES: tuple[_Rule, ...] = (
         re.compile(
             r"(?i)\b(?P<label>SIRET)\s*[:#\-]?\s*"
             r"(?P<value>\d{3}\s?\d{3}\s?\d{3}\s?\d{5})\b"
-        ),
-        _normalize_tax_id,
-        label_group="label",
-    ),
-    _Rule(
-        "siret", "rule.siren.v1", 0.9,
-        re.compile(
-            r"(?i)\b(?P<label>SIREN)\s*[:#\-]?\s*"
-            r"(?P<value>\d{3}\s?\d{3}\s?\d{3})(?!\s?\d)\b"
         ),
         _normalize_tax_id,
         label_group="label",
@@ -820,6 +816,8 @@ _COLUMN_AMOUNT_TOKEN = re.compile(
     rf"(?<![A-Za-z0-9])(?:(?P<currency>{_CURRENCY})\s*)?(?P<value>{_AMOUNT_NUMBER})(?![0-9])"
 )
 _COLUMN_TOTAL_VERTICAL_WINDOW = 40.0
+_OCR_TOTAL_COLUMN = re.compile(r"(?i)\b(?P<label>TOTAL\s+(?:HT|TTC)|NET\s+A\s+PAYER)\b")
+_CURRENCY_TOKEN = re.compile(r"(?i)^(?:₹|Rs\.?|INR|USD|EUR|GBP|\$|€|£)$")
 
 
 def _line_words_text(line: list[dict[str, Any]]) -> str:
@@ -987,6 +985,99 @@ def _column_tax_total_candidates(
     return candidates
 
 
+def _page_currency(words: list[dict[str, Any]]) -> str | None:
+    """Return the single currency code printed on a page, if there is one."""
+    currencies: set[str] = set()
+    for word in words:
+        token = str(word["text"]).strip(".,;:()[]")
+        if not _CURRENCY_TOKEN.fullmatch(token):
+            continue
+        code = token.replace("Rs.", "INR").replace("Rs", "INR")
+        code = code.replace("$", "USD").replace("€", "EUR").replace("£", "GBP")
+        currencies.add(code.upper())
+    return next(iter(currencies)) if len(currencies) == 1 else None
+
+
+def _ocr_total_candidates(
+    words: list[dict[str, Any]],
+    *,
+    page_number: int,
+    page_width: float,
+    page_height: float,
+    source: str,
+) -> list[dict[str, Any]]:
+    """OCR-path fallback for a bare total next to a total label.
+
+    OCR can flatten columns and leave the currency token on another line.
+    Only total labels anchor this rule, and a bare number keeps that label
+    only when its horizontal span overlaps the label column. The page
+    currency is added when the page prints exactly one currency token.
+    """
+    if source != "ocr":
+        return []
+    lines = _word_lines(words)
+    currency = _page_currency(words)
+    candidates: list[dict[str, Any]] = []
+    for header_line in lines:
+        runs = _line_runs(header_line)
+        if not runs:
+            continue
+        header_text = " ".join(str(word["text"]) for word in header_line if str(word["text"]))
+        for match in _OCR_TOTAL_COLUMN.finditer(header_text):
+            columns = [word for word, start, end in runs
+                       if end > match.start() and start < match.end()]
+            if not columns:
+                continue
+            col_x0 = min(float(word["x0"]) for word in columns)
+            col_x1 = max(float(word["x1"]) for word in columns)
+            header_top = min(float(word["top"]) for word in columns)
+            label = " ".join(match.group("label").split())
+            for line in lines:
+                line_top = min(float(word["top"]) for word in line)
+                if not 0.0 <= line_top - header_top <= _COLUMN_TOTAL_VERTICAL_WINDOW:
+                    continue
+                line_runs = _line_runs(line)
+                line_text = " ".join(str(word["text"]) for word in line if str(word["text"]))
+                for token in _COLUMN_AMOUNT_TOKEN.finditer(line_text):
+                    if token.group("currency"):
+                        continue
+                    token_words = [word for word, start, end in line_runs
+                                   if end > token.start() and start < token.end()]
+                    if not token_words:
+                        continue
+                    x0 = min(float(word["x0"]) for word in token_words)
+                    x1 = max(float(word["x1"]) for word in token_words)
+                    if x1 < col_x0 or x0 > col_x1:
+                        continue
+                    raw = token.group(0).strip()
+                    # A bare total needs a decimal part; OCR noise such as a
+                    # round reference number under a footer column is not one.
+                    if "." not in raw and "," not in raw:
+                        continue
+                    normalized = _parse_amount_text(raw)
+                    if normalized is None:
+                        continue
+                    if currency and " " not in normalized:
+                        normalized = f"{currency} {normalized}"
+                    bbox = _span_bbox(
+                        line_runs, token.start(), token.end(),
+                        page_width=page_width, page_height=page_height)
+                    if bbox is None:
+                        continue
+                    candidates.append({
+                        "entity_type": "amount",
+                        "raw_text": raw,
+                        "normalized_value": normalized,
+                        "label": label,
+                        "page": page_number,
+                        "bbox": bbox,
+                        "source": source,
+                        "method": "rule.amount.ocr_total",
+                        "confidence": 0.8,
+                    })
+    return candidates
+
+
 def _extract_from_words(
     words: list[dict[str, Any]],
     *,
@@ -1006,10 +1097,13 @@ def _extract_from_words(
         line_text = " ".join(str(word["text"]) for word in line_words if str(word["text"]))
         skip_amounts = bool(_AMOUNT_CONTEXT_SKIP.search(line_text))
         skip_emails = bool(_EMAIL_CONTEXT_SKIP.search(line_text))
+        skip_tax_ids = bool(_TAX_ID_CONTEXT_SKIP.search(line_text))
         for rule in rules:
             if skip_amounts and rule.entity_type == "amount":
                 continue
             if skip_emails and rule.entity_type == "email":
+                continue
+            if skip_tax_ids and rule.entity_type == "tax_id":
                 continue
             for match in rule.pattern.finditer(line_text):
                 if "value" not in rule.pattern.groupindex:
@@ -1074,10 +1168,15 @@ def _extract_from_words(
                 if not first_text.endswith((":", "#")):
                     continue
                 scan([*first, *later], label_rules)
-    for candidate in _column_tax_total_candidates(
+    column_candidates = _column_tax_total_candidates(
         words, page_number=page_number, page_width=page_width,
         page_height=page_height, source=source,
-    ):
+    )
+    column_candidates.extend(_ocr_total_candidates(
+        words, page_number=page_number, page_width=page_width,
+        page_height=page_height, source=source,
+    ))
+    for candidate in column_candidates:
         if len(values) >= MAX_VALUES_PER_PAGE:
             break
         key = (candidate["entity_type"], candidate["normalized_value"])
@@ -1104,7 +1203,8 @@ def _extract_from_words(
     return values
 
 
-def _ocr_page_words(path: Path, page_number: int, dpi: int = 150) -> tuple[list[dict[str, Any]], float, float]:
+def _ocr_page_words(path: Path, page_number: int, dpi: int = 150,
+                    psm: int = 6) -> tuple[list[dict[str, Any]], float, float]:
     """Return OCR words in PDF points plus the displayed page size in points."""
     import fitz
     from PIL import Image
@@ -1118,7 +1218,7 @@ def _ocr_page_words(path: Path, page_number: int, dpi: int = 150) -> tuple[list[
         scale = dpi / 72.0
         pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
         image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
-        raw_words = _extract_ocr_words(image)
+        raw_words = _extract_ocr_words(image, psm=psm)
     finally:
         document.close()
     words = [{
@@ -1149,6 +1249,8 @@ def extract_document(
     source_sha256: str | None = None,
     warnings_out: list[str] | None = None,
     run_ocr: bool = True,
+    ocr_dpi: int = 150,
+    ocr_psm: int = 6,
     preset: str | None = None,
     family: str | None = None,
     family_rules: list[dict[str, str]] | None = None,
@@ -1250,7 +1352,8 @@ def extract_document(
                     continue
 
                 try:
-                    ocr_words, ocr_width, ocr_height = _ocr_page_words(path, page_number)
+                    ocr_words, ocr_width, ocr_height = _ocr_page_words(
+                        path, page_number, dpi=ocr_dpi, psm=ocr_psm)
                 except Exception as exc:
                     unsupported_pages += 1
                     pages.append({

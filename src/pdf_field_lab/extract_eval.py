@@ -165,9 +165,13 @@ def _safe_ratio(numerator: int, denominator: int) -> float | None:
     return round(numerator / denominator, 4) if denominator else None
 
 
-def evaluate_case(case: dict[str, Any], path: Path, *, extractor=None) -> dict[str, Any]:
+def evaluate_case(case: dict[str, Any], path: Path, *, extractor=None,
+                  extract_kwargs: dict[str, Any] | None = None) -> dict[str, Any]:
     started = time.perf_counter()
-    report = (extractor or extract_document)(path)
+    if extractor is not None:
+        report = extractor(path)
+    else:
+        report = extract_document(path, **(extract_kwargs or {}))
     elapsed_ms = round((time.perf_counter() - started) * 1000, 3)
     sizes = _page_sizes(path)
     predictions = list(report.values)
@@ -305,7 +309,7 @@ def _render_image_only_pdf(source: Path, target: Path, dpi: int = 150) -> None:
         rendered.close()
 
 
-def _ocr_word_accuracy(source: Path) -> dict[str, Any]:
+def _ocr_word_accuracy(source: Path, dpi: int = 150, psm: int = 6) -> dict[str, Any]:
     """Compare local Tesseract OCR words with the native text layer.
 
     Only token counts and ratios are returned; no source text or raw values.
@@ -321,7 +325,7 @@ def _ocr_word_accuracy(source: Path) -> dict[str, Any]:
             native_text = page.extract_text() or ""
             native_tokens = re.findall(r"[A-Za-z0-9]+", native_text.lower())
             try:
-                words, _, _ = _ocr_page_words(source, index)
+                words, _, _ = _ocr_page_words(source, index, dpi=dpi, psm=psm)
             except Exception as exc:
                 pages.append({"page": index, "native_tokens": len(native_tokens),
                               "word_accuracy": None, "error": type(exc).__name__})
@@ -349,6 +353,8 @@ def evaluate_local_document(
     split: str = "held_out",
     gold: list[dict[str, Any]] | None = None,
     evaluate_ocr: bool = True,
+    ocr_dpi: int = 150,
+    ocr_psm: int = 6,
 ) -> dict[str, Any]:
     """Evaluate one permitted local document and emit aggregate metrics only.
 
@@ -382,12 +388,30 @@ def evaluate_local_document(
     if evaluate_ocr:
         with tempfile.TemporaryDirectory(prefix="ffl-local-ocr-") as tmp:
             ocr_copy = Path(tmp) / "ocr-copy.pdf"
-            _render_image_only_pdf(path, ocr_copy)
-            ocr = evaluate_case(case, ocr_copy)
+            _render_image_only_pdf(path, ocr_copy, dpi=ocr_dpi)
+            ocr = evaluate_case(
+                case, ocr_copy,
+                extract_kwargs={"ocr_dpi": ocr_dpi, "ocr_psm": ocr_psm})
             ocr["source_sha256"] = digest
-            ocr["word_accuracy"] = _ocr_word_accuracy(path)
+            ocr["settings"] = {"dpi": ocr_dpi, "psm": ocr_psm}
+            ocr["word_accuracy"] = _ocr_word_accuracy(path, dpi=ocr_dpi, psm=ocr_psm)
             result["ocr"] = ocr
+        result["ocr_high_res"] = _evaluate_high_res_ocr(case, path, digest)
     return result
+
+
+def _evaluate_high_res_ocr(case: dict[str, Any], path: Path,
+                           digest: str) -> dict[str, Any]:
+    """Measure the documented 300 dpi, `--psm 11` OCR comparison."""
+    with tempfile.TemporaryDirectory(prefix="ffl-local-ocr-hi-") as tmp:
+        ocr_copy = Path(tmp) / "ocr-copy.pdf"
+        _render_image_only_pdf(path, ocr_copy, dpi=300)
+        ocr = evaluate_case(
+            case, ocr_copy, extract_kwargs={"ocr_dpi": 300, "ocr_psm": 11})
+        ocr["source_sha256"] = digest
+        ocr["settings"] = {"dpi": 300, "psm": 11}
+        ocr["word_accuracy"] = _ocr_word_accuracy(path, dpi=300, psm=11)
+        return ocr
 
 
 def evaluate_seed(workdir: Path) -> dict[str, Any]:

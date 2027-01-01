@@ -165,11 +165,11 @@ def run_ocr_probe(path: Path, dpi: int = 150) -> dict[str, Any]:
     return {"dpi": dpi, "pages": pages, "note": "OCR evidence only; profile remains authoritative"}
 
 
-def _extract_ocr_words(ocr_image) -> list[dict[str, Any]]:
+def _extract_ocr_words(ocr_image, psm: int = 6) -> list[dict[str, Any]]:
     import pytesseract
     from pytesseract import Output
 
-    ocr = pytesseract.image_to_data(ocr_image, output_type=Output.DICT, config="--psm 6")
+    ocr = pytesseract.image_to_data(ocr_image, output_type=Output.DICT, config=f"--psm {psm}")
     words: list[dict[str, Any]] = []
     for index, text in enumerate(ocr.get("text", [])):
         text = str(text).strip()

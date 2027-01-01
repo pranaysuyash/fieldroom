@@ -75,7 +75,7 @@ def test_ocr_path_evaluation_reports_ocr_source_and_perfect_matching(tmp_path, m
     drawing.showPage()
     drawing.save()
 
-    def _fake_ocr(path_, page_number, dpi=150):
+    def _fake_ocr(path_, page_number, dpi=150, psm=6):
         words = [
             {"text": "Invoice", "x0": 72.0, "top": 90.0, "x1": 110.0, "bottom": 102.0},
             {"text": "No:", "x0": 114.0, "top": 90.0, "x1": 136.0, "bottom": 102.0},
