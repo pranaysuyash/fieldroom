@@ -33,6 +33,7 @@ ENTITY_TYPES: tuple[str, ...] = (
     "email",
     "phone",
     "tax_id",
+    "siret",
     "invoice_number",
     "receipt_number",
     "reference_id",
@@ -50,7 +51,7 @@ REVIEW_STATES: tuple[str, ...] = (
 MIN_NATIVE_TEXT_CHARS = 40
 MAX_VALUES_PER_PAGE = 200
 # One review suggestion per distinct value per page for these high-repeat types.
-_SINGLE_VALUE_ENTITY_TYPES = frozenset({"date", "amount", "tax_id"})
+_SINGLE_VALUE_ENTITY_TYPES = frozenset({"date", "amount", "tax_id", "siret"})
 # Amounts in these line contexts are breakdown or penalty text, not invoice
 # totals or line amounts.
 _AMOUNT_CONTEXT_SKIP = re.compile(r"(?i)\bDEEE\b|\bIndemnit[e\u00e9]\s+forfaitaire\b")
@@ -311,6 +312,15 @@ _RULES: tuple[_Rule, ...] = (
         label_group="label",
     ),
     _Rule(
+        "siret", "rule.siret.v1", 0.9,
+        re.compile(
+            r"(?i)\b(?P<label>SIRET)\s*[:#\-]?\s*"
+            r"(?P<value>\d{3}\s?\d{3}\s?\d{3}\s?\d{5})\b"
+        ),
+        _normalize_tax_id,
+        label_group="label",
+    ),
+    _Rule(
         "invoice_number", "rule.identifier.invoice_number", 0.9,
         re.compile(
             r"(?i)\b(?P<label>(?:tax\s+)?invoice|bill|facture)\s*(?:no\.?|number|num|#|n\u00b0|n\u00ba)\s*[:#\-]?\s*"
@@ -433,7 +443,7 @@ def _bbox_overlap_ratio(first: BBox, second: BBox) -> float:
 
 _KIND_FOR_ENTITY = {
     "date": "date", "amount": "amount", "email": "email", "phone": "phone",
-    "tax_id": "tax_id", "invoice_number": "identifier", "receipt_number": "identifier",
+    "tax_id": "tax_id", "siret": "identifier", "invoice_number": "identifier", "receipt_number": "identifier",
     "reference_id": "identifier", "name": "name", "text": "text",
 }
 _EMAIL = r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"

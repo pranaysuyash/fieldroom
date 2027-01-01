@@ -205,7 +205,7 @@ def test_vat_exemption_codes_are_not_tax_ids_and_vat_numbers_are_extracted(tmp_p
     assert extraction._normalize_kind("tax_id", "FR 11 123 456 782") == "FR11123456782"
 
 
-def test_siret_values_are_not_emitted_as_tax_ids(tmp_path):
+def test_siret_values_are_extracted_as_their_own_type(tmp_path):
     from reportlab.pdfgen import canvas
 
     path = tmp_path / "siret-only.pdf"
@@ -214,15 +214,21 @@ def test_siret_values_are_not_emitted_as_tax_ids(tmp_path):
     drawing.drawString(72, 720, "Invoice totals for services shown in this document.")
     drawing.drawString(72, 700, "SIRET : 12345678200077")
     drawing.drawString(72, 682, "SIRET : 98765432100029")
-    drawing.drawString(72, 664, "VAT No: FR 11 123 456 782")
+    drawing.drawString(72, 664, "SIRET : 12345678200077")
+    drawing.drawString(72, 646, "VAT No: FR 11 123 456 782")
     drawing.save()
 
     report = extract_document(path)
     values = report.values
+    sirets = _by_type(values, "siret")
 
     assert [value.normalized_value for value in _by_type(values, "tax_id")] == ["FR11123456782"]
-    assert all("12345678200077" not in (value.normalized_value or "") for value in values)
-    assert all("98765432100029" not in (value.normalized_value or "") for value in values)
+    assert sorted(value.normalized_value for value in sirets) == [
+        "12345678200077", "98765432100029"
+    ]
+    assert all(value.label == "SIRET" for value in sirets)
+    assert all(value.method == "rule.siret.v1" for value in sirets)
+    assert "siret" in extraction.ENTITY_TYPES
 
 
 def test_phone_normalization_keeps_leading_plus_for_international_numbers():
