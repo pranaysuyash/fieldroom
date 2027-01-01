@@ -186,8 +186,7 @@ fixes, native 43 predicted / 15 TP / 28 FP / 1 FN (precision 0.3488, recall
 fix, native precision 0.3171, recall 0.8125, OCR precision 0.3214,
 recall 0.5625; after the VAT/SIRET fix, native precision 0.3, recall 0.75,
 OCR precision 0.3214, recall 0.5625; after the comma fix, native precision
-0.2778, recall 0.625, OCR precision 0.2963, recall 0.5; first run, native
-precision 0.25, recall 0.5625, OCR precision 0.2593, recall 0.4375.
+0.2778, recall 0.625, OCR precision 0.2963, recall 0.5; first run, native precision 0.25, recall 0.5625, OCR precision 0.2593, recall 0.4375. A rerun on 2027-01-01 with the French dossier reference rule and `invoice_number` per-page dedupe kept the same native and OCR counts.
 
 Findings from this probe:
 
@@ -368,27 +367,36 @@ aggregate report is tracked
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 9 | 16 | 8 | 8 | 1 | 0.5 | 0.8889 | 0.64 |
-| Rendered OCR (150 dpi, `--psm 6`) | 9 | 15 | 7 | 8 | 2 | 0.4667 | 0.7778 | 0.5833 |
-| Rendered OCR (300 dpi, `--psm 11`) | 9 | 14 | 8 | 6 | 1 | 0.5714 | 0.8889 | 0.6957 |
+| Native text | 9 | 16 | 9 | 7 | 0 | 0.5625 | 1.0 | 0.72 |
+| Rendered OCR (150 dpi, `--psm 6`) | 9 | 15 | 8 | 7 | 1 | 0.5333 | 0.8889 | 0.6667 |
+| Rendered OCR (300 dpi, `--psm 11`) | 9 | 14 | 9 | 5 | 0 | 0.6429 | 1.0 | 0.7826 |
 
-Native grounding was 1.0 (8 of 8); OCR word accuracy was 0.9433 at 150 dpi
-and 0.8138 at 300 dpi. Findings:
+Native grounding was 1.0 (9 of 9); OCR word accuracy was 0.9433 at 150 dpi
+and 0.8138 at 300 dpi. Earlier run on 2026-12-31 (before the dossier rule and
+`invoice_number` dedupe): native 16 predicted / 8 TP / 8 FP / 1 FN (precision
+0.5, recall 0.8889), default OCR 15 predicted / 7 TP / 8 FP / 2 FN, high-res
+OCR 14 predicted / 8 TP / 6 FP / 1 FN. Findings:
 
-- The three totals, the invoice date, the seller email, the seller phone, and
-  the SIRET matched on the native path. The `Indemnité forfaitaire` penalty
-  amount and the `au capital de 10 000€` share-capital amount are skipped by
-  the new rules, so those lines add no false positives.
-- The `Numéro de dossier : 365146` field is not extracted; the reference
-  label list has no `dossier` label. This is the one native miss.
-- The invoice number repeats in the footer, and `invoice_number` is not in
-  the per-page value dedupe set, so the footer repeat is an extra suggestion.
+- The three totals, the invoice date, the seller email, the seller phone, the
+  SIRET, and the `Numéro de dossier` reference matched on the native path.
+  The `Indemnité forfaitaire` penalty amount and the `au capital de 10 000€`
+  share-capital amount are skipped by the context rules, so those lines add no
+  false positives.
+- French dossier reference (fixed 2027-01-01): the `Numéro de dossier` label
+  is now a focused `reference_id` rule (`rule.identifier.reference_id`), so
+  the dossier number matches (`reference_id` 1 of 1). The 300 dpi `--psm 11`
+  OCR pass recovers it too; the 150 dpi `--psm 6` pass still misses it.
+  Focused test: `test_french_dossier_number_is_extracted_as_reference_id`.
+- Repeated invoice number (fixed 2027-01-01): `invoice_number` is now in the
+  per-page value dedupe set, so the footer repeat is dropped. This removes 1
+  false positive on every path (`invoice_number` 1 predicted / 1 TP). Focused
+  test: `test_repeated_invoice_numbers_are_suggested_once_per_page`.
 - Line-item unit prices and the line-item date (0,75 €, 3,50 €, 0 €, and
   06/12/2022) are true values outside the key-field gold list; they count as
   6 extra amount/date suggestions. One extra phone suggestion remains.
 - Limits: one more French invoice layout, one reviewer's key-field gold
-  list. It shows which rules generalize (totals, dates, comma decimals,
-  footer skips) and which labels do not (`dossier`).
+  list. It shows that totals, dates, comma decimals, footer skips, and the
+  French dossier label generalize; line-item values remain extra suggestions.
 
 **Second real public invoice probe (2026-12-30):** `AmazonWebServices.pdf`
 (1-page US invoice in USD from the public `invoice-x/invoice2data` test
@@ -414,7 +422,7 @@ precision/recall/F1; native grounding is 0.875 (7 of 8) because the kept
 `$4.11` occurrence is not on the first source line that carries the gold
 value. Later reruns on 2026-12-31 (repeated `tax_id` dedupe, SIRET removal,
 the DEEE/penalty context skip, SIRET as its own type, the SIREN rule, then
-the email context skip) kept the same counts and metrics too. Both public invoice probes now match the current code. Earlier runs the same day: after the probe follow-up fixes, native 23
+the email context skip) kept the same counts and metrics too. A rerun on 2027-01-01 (French dossier reference rule and `invoice_number` per-page dedupe) also kept the same counts and metrics. Both public invoice probes now match the current code. Earlier runs the same day: after the probe follow-up fixes, native 23
 predicted / 10 TP / 13 FP / 0 FN (precision 0.4348, recall 1.0), OCR 22
 predicted / 10 TP / 12 FP / 0 FN (precision 0.4545, recall 1.0); earlier,
 native precision 0.4, recall 0.8; OCR precision 0.4091, recall 0.9.
@@ -525,7 +533,9 @@ complete (see above); real-document review burden remains unmeasured.
   `test_month_name_date_with_space_before_comma_is_extracted`,
   `test_letters_only_tax_id_value_is_rejected`,
   `test_account_number_reference_is_found_two_lines_below_its_label`,
-  `test_french_purchase_order_reference_and_contact_line_phone`).
+  `test_french_purchase_order_reference_and_contact_line_phone`,
+  `test_french_dossier_number_is_extracted_as_reference_id`,
+  `test_repeated_invoice_numbers_are_suggested_once_per_page`).
   Both real public invoice probes (French Factur-X and US AWS samples) plus
   the 2026-12-31 Netpresse invoice probe are recorded above. The SIREN rule
   is removed (SIRET only) and VAT numbers on website footer lines and
@@ -548,8 +558,12 @@ complete (see above); real-document review burden remains unmeasured.
   test `test_ocr_bare_total_under_total_header_uses_page_currency`). The
   Factur-X high-resolution OCR pass is 15 of 16 TP with 1 date miss. Real OCR
   quality on scanned invoice/report documents remains unmeasured; the
-  Netpresse probe adds an open `dossier` reference label and an
-  `invoice_number` footer repeat to review;
+  Netpresse probe's French `dossier` reference label and repeated
+  `invoice_number` footer line are fixed (2027-01-01; focused tests
+  `test_french_dossier_number_is_extracted_as_reference_id`,
+  `test_repeated_invoice_numbers_are_suggested_once_per_page`), and the
+  Netpresse probe rerun scores native 16 predicted / 9 TP / 7 FP / 0 FN
+  (precision 0.5625, recall 1.0, F1 0.72);
   `not_found`/ambiguity preset states are covered by
   `tests/test_extraction_presets.py`, not yet by an aggregate gold metric.
 - Repeated-row grouping (`line_items`, `relation.line_item.v1`) and manual

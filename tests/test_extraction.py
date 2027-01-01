@@ -529,6 +529,42 @@ def test_ocr_bare_total_under_total_header_uses_page_currency(tmp_path, monkeypa
     }
 
 
+def test_repeated_invoice_numbers_are_suggested_once_per_page(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "invoice-number-duplicates.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Facture n\u00b0 2022089083")
+    drawing.drawString(72, 700, "Facture n\u00b0 2022089083 - Page 1/1")
+    drawing.save()
+
+    report = extract_document(path)
+    numbers = _by_type(report.values, "invoice_number")
+
+    assert [value.normalized_value for value in numbers] == ["2022089083"]
+    assert numbers[0].method == "rule.identifier.invoice_number"
+
+
+def test_french_dossier_number_is_extracted_as_reference_id(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "dossier-number.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Facture n\u00b0 2022089083")
+    drawing.drawString(72, 700, "Num\u00e9ro de dossier : 365146 - ALEXINUX")
+    drawing.save()
+
+    report = extract_document(path)
+    references = _by_type(report.values, "reference_id")
+
+    assert [value.normalized_value for value in references] == ["365146"]
+    assert references[0].raw_text == "365146"
+    assert references[0].label == "Num\u00e9ro de dossier"
+    assert references[0].method == "rule.identifier.reference_id"
+
+
 def test_french_purchase_order_reference_and_contact_line_phone(tmp_path):
     from reportlab.pdfgen import canvas
 

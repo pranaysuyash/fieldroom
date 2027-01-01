@@ -13,12 +13,12 @@
     "source_sha256": "c7711ffe4f0c820d2bc3f1d15e0f5075b8cf3e9c831401beaa9cc36760ec11fc",
     "expected_count": 9,
     "predicted_count": 16,
-    "true_positive": 8,
-    "false_positive": 8,
-    "false_negative": 1,
-    "precision": 0.5,
-    "recall": 0.8889,
-    "f1": 0.64,
+    "true_positive": 9,
+    "false_positive": 7,
+    "false_negative": 0,
+    "precision": 0.5625,
+    "recall": 1.0,
+    "f1": 0.72,
     "raw_exact_rate": 1.0,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
@@ -58,13 +58,13 @@
       },
       "invoice_number": {
         "expected": 1,
-        "predicted": 2,
+        "predicted": 1,
         "true_positive": 1,
-        "false_positive": 1,
+        "false_positive": 0,
         "false_negative": 0,
-        "precision": 0.5,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.6667
+        "f1": 1.0
       },
       "phone": {
         "expected": 1,
@@ -78,13 +78,13 @@
       },
       "reference_id": {
         "expected": 1,
-        "predicted": 0,
-        "true_positive": 0,
+        "predicted": 1,
+        "true_positive": 1,
         "false_positive": 0,
-        "false_negative": 1,
-        "precision": null,
-        "recall": 0.0,
-        "f1": 0.0
+        "false_negative": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
       },
       "siret": {
         "expected": 1,
@@ -104,15 +104,12 @@
       "amount",
       "amount",
       "amount",
-      "phone",
-      "invoice_number"
+      "phone"
     ],
-    "missed_types": [
-      "reference_id"
-    ],
+    "missed_types": [],
     "document_source": "native_text",
     "warnings": [],
-    "latency_ms": 173.048,
+    "latency_ms": 97.287,
     "page_statuses": [
       "extracted"
     ]
@@ -124,12 +121,12 @@
     "source_sha256": "c7711ffe4f0c820d2bc3f1d15e0f5075b8cf3e9c831401beaa9cc36760ec11fc",
     "expected_count": 9,
     "predicted_count": 15,
-    "true_positive": 7,
-    "false_positive": 8,
-    "false_negative": 2,
-    "precision": 0.4667,
-    "recall": 0.7778,
-    "f1": 0.5833,
+    "true_positive": 8,
+    "false_positive": 7,
+    "false_negative": 1,
+    "precision": 0.5333,
+    "recall": 0.8889,
+    "f1": 0.6667,
     "raw_exact_rate": 1.0,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
@@ -169,13 +166,13 @@
       },
       "invoice_number": {
         "expected": 1,
-        "predicted": 2,
+        "predicted": 1,
         "true_positive": 1,
-        "false_positive": 1,
+        "false_positive": 0,
         "false_negative": 0,
-        "precision": 0.5,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.6667
+        "f1": 1.0
       },
       "phone": {
         "expected": 1,
@@ -189,13 +186,13 @@
       },
       "reference_id": {
         "expected": 1,
-        "predicted": 0,
-        "true_positive": 0,
+        "predicted": 1,
+        "true_positive": 1,
         "false_positive": 0,
-        "false_negative": 1,
-        "precision": null,
-        "recall": 0.0,
-        "f1": 0.0
+        "false_negative": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
       },
       "siret": {
         "expected": 1,
@@ -215,16 +212,14 @@
       "amount",
       "amount",
       "phone",
-      "email",
-      "invoice_number"
+      "email"
     ],
     "missed_types": [
-      "reference_id",
       "email"
     ],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 797.775,
+    "latency_ms": 490.634,
     "page_statuses": [
       "extracted"
     ],
@@ -257,12 +252,12 @@
     "source_sha256": "c7711ffe4f0c820d2bc3f1d15e0f5075b8cf3e9c831401beaa9cc36760ec11fc",
     "expected_count": 9,
     "predicted_count": 14,
-    "true_positive": 8,
-    "false_positive": 6,
-    "false_negative": 1,
-    "precision": 0.5714,
-    "recall": 0.8889,
-    "f1": 0.6957,
+    "true_positive": 9,
+    "false_positive": 5,
+    "false_negative": 0,
+    "precision": 0.6429,
+    "recall": 1.0,
+    "f1": 0.7826,
     "raw_exact_rate": 1.0,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
@@ -302,13 +297,13 @@
       },
       "invoice_number": {
         "expected": 1,
-        "predicted": 2,
+        "predicted": 1,
         "true_positive": 1,
-        "false_positive": 1,
+        "false_positive": 0,
         "false_negative": 0,
-        "precision": 0.5,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.6667
+        "f1": 1.0
       },
       "phone": {
         "expected": 1,
@@ -322,13 +317,13 @@
       },
       "reference_id": {
         "expected": 1,
-        "predicted": 0,
-        "true_positive": 0,
+        "predicted": 1,
+        "true_positive": 1,
         "false_positive": 0,
-        "false_negative": 1,
-        "precision": null,
-        "recall": 0.0,
-        "f1": 0.0
+        "false_negative": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
       },
       "siret": {
         "expected": 1,
@@ -346,15 +341,12 @@
       "date",
       "amount",
       "amount",
-      "phone",
-      "invoice_number"
+      "phone"
     ],
-    "missed_types": [
-      "reference_id"
-    ],
+    "missed_types": [],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 1228.75,
+    "latency_ms": 808.176,
     "page_statuses": [
       "extracted"
     ],

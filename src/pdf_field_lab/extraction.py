@@ -51,7 +51,7 @@ REVIEW_STATES: tuple[str, ...] = (
 MIN_NATIVE_TEXT_CHARS = 40
 MAX_VALUES_PER_PAGE = 200
 # One review suggestion per distinct value per page for these high-repeat types.
-_SINGLE_VALUE_ENTITY_TYPES = frozenset({"date", "amount", "tax_id", "siret"})
+_SINGLE_VALUE_ENTITY_TYPES = frozenset({"date", "amount", "tax_id", "siret", "invoice_number"})
 # Amounts in these line contexts are breakdown or penalty text, not invoice
 # totals or line amounts.
 _AMOUNT_CONTEXT_SKIP = re.compile(
@@ -377,6 +377,15 @@ _RULES: tuple[_Rule, ...] = (
         "reference_id", "rule.identifier.reference_id", 0.86,
         re.compile(
             r"(?i)\b(?P<label>(?:n\u00b0\s*)?bon\s+de\s+commande)\s*[:#]\s*"
+            r"(?P<value>[A-Za-z0-9][A-Za-z0-9/_-]{1,29})\b"
+        ),
+        _normalize_identifier,
+        label_group="label",
+    ),
+    _Rule(
+        "reference_id", "rule.identifier.reference_id", 0.86,
+        re.compile(
+            r"(?i)\b(?P<label>num[e\u00e9]ro\s+de\s+dossier)\s*[:#]\s*"
             r"(?P<value>[A-Za-z0-9][A-Za-z0-9/_-]{1,29})\b"
         ),
         _normalize_identifier,
