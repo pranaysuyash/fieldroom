@@ -312,8 +312,9 @@ Findings from this probe:
   totals (18 predicted / 15 TP / 3 FP / 1 FN, precision 0.8333, recall
   0.9375, F1 0.8824). A narrow OCR-only fallback (`rule.amount.ocr_total`)
   reads a bare decimal total under a `TOTAL HT` or `NET A PAYER` header when
-  the page prints one currency token, and adds that currency; it was needed
-  for the 100,00 total. The 150 dpi `--psm 6` pass is 15 predicted / 10 TP /
+  the page carries one currency code (including symbols attached to numbers),
+  and adds that currency; mixed-currency pages get no inferred currency. It
+  was needed for the 100,00 total. The 150 dpi `--psm 6` pass is 15 predicted / 10 TP /
   5 FP / 6 FN (precision 0.6667, recall 0.625). One date is still missed at
   300 dpi, and 2 `siret` plus 1 `amount` suggestions remain extra. Focused
   test: `test_ocr_bare_total_under_total_header_uses_page_currency`.
@@ -555,7 +556,10 @@ complete (see above); real-document review burden remains unmeasured.
   (`ocr_high_res`) and the CLI accepts `--ocr-dpi`/`--ocr-psm`; a narrow
   OCR-only total fallback recovers a bare total under a `TOTAL HT` or
   `NET A PAYER` header with the single page currency (2026-12-31; focused
-  test `test_ocr_bare_total_under_total_header_uses_page_currency`). The
+  test `test_ocr_bare_total_under_total_header_uses_page_currency`; mixed
+  currencies are tested by
+  `test_ocr_bare_total_skips_currency_on_multi_currency_page` and
+  `test_page_currency_ignores_mixed_and_attached_currencies`). The
   Factur-X high-resolution OCR pass is 15 of 16 TP with 1 date miss. Real OCR
   quality on scanned invoice/report documents remains unmeasured; the
   Netpresse probe's French `dossier` reference label and repeated

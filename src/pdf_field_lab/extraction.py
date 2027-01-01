@@ -826,7 +826,17 @@ _COLUMN_AMOUNT_TOKEN = re.compile(
 )
 _COLUMN_TOTAL_VERTICAL_WINDOW = 40.0
 _OCR_TOTAL_COLUMN = re.compile(r"(?i)\b(?P<label>TOTAL\s+(?:HT|TTC)|NET\s+A\s+PAYER)\b")
-_CURRENCY_TOKEN = re.compile(r"(?i)^(?:₹|Rs\.?|INR|USD|EUR|GBP|\$|€|£)$")
+_CURRENCY_CODES = {
+    "₹": "INR", "rs": "INR", "rs.": "INR", "inr": "INR",
+    "$": "USD", "usd": "USD",
+    "€": "EUR", "eur": "EUR",
+    "£": "GBP", "gbp": "GBP",
+}
+# Currency codes count as words near punctuation or digits, but not inside an
+# email, URL, or ordinary word (for example `sales@eur.com`).
+_PAGE_CURRENCY_CODE = re.compile(
+    r"(?i)(?<![A-Za-z@._/-])(?:Rs\.?|INR|USD|EUR|GBP)(?![A-Za-z@._/-])"
+)
 
 
 def _line_words_text(line: list[dict[str, Any]]) -> str:
@@ -995,16 +1005,20 @@ def _column_tax_total_candidates(
 
 
 def _page_currency(words: list[dict[str, Any]]) -> str | None:
-    """Return the single currency code printed on a page, if there is one."""
-    currencies: set[str] = set()
+    """Return the single currency code printed on a page, if there is one.
+
+    Symbols and codes count even when attached to a number. A page with more
+    than one currency returns None, so the fallback never guesses a currency.
+    """
+    codes: set[str] = set()
     for word in words:
-        token = str(word["text"]).strip(".,;:()[]")
-        if not _CURRENCY_TOKEN.fullmatch(token):
-            continue
-        code = token.replace("Rs.", "INR").replace("Rs", "INR")
-        code = code.replace("$", "USD").replace("€", "EUR").replace("£", "GBP")
-        currencies.add(code.upper())
-    return next(iter(currencies)) if len(currencies) == 1 else None
+        text = str(word["text"])
+        for symbol in ("₹", "$", "€", "£"):
+            if symbol in text:
+                codes.add(_CURRENCY_CODES[symbol])
+        for match in _PAGE_CURRENCY_CODE.finditer(text):
+            codes.add(_CURRENCY_CODES[match.group(0).lower()])
+    return next(iter(codes)) if len(codes) == 1 else None
 
 
 def _ocr_total_candidates(

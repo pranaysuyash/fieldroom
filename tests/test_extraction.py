@@ -529,6 +529,45 @@ def test_ocr_bare_total_under_total_header_uses_page_currency(tmp_path, monkeypa
     }
 
 
+def test_page_currency_ignores_mixed_and_attached_currencies():
+    def words(*texts):
+        return [{"text": text} for text in texts]
+
+    assert extraction._page_currency(words("EUR", "$4.00")) is None
+    assert extraction._page_currency(words("EUR", "USD")) is None
+    assert extraction._page_currency(words("$4.00", "$2.00")) == "USD"
+    assert extraction._page_currency(words("100,00 €")) == "EUR"
+    assert extraction._page_currency(words("sales@eur.com")) is None
+
+
+def test_ocr_bare_total_skips_currency_on_multi_currency_page(tmp_path, monkeypatch):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "ocr-multi-currency.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.showPage()
+    drawing.save()
+
+    def _fake_ocr(path_, page_number, dpi=150, psm=6):
+        words = [
+            {"text": "EUR", "x0": 72.0, "top": 60.0, "x1": 94.0, "bottom": 72.0},
+            {"text": "$4.00", "x0": 72.0, "top": 80.0, "x1": 110.0, "bottom": 92.0},
+            {"text": "TOTAL", "x0": 360.0, "top": 200.0, "x1": 390.0, "bottom": 212.0},
+            {"text": "HT", "x0": 392.0, "top": 200.0, "x1": 406.0, "bottom": 212.0},
+            {"text": "100,00", "x0": 368.0, "top": 218.0, "x1": 390.0, "bottom": 230.0},
+        ]
+        return words, 612.0, 792.0
+
+    monkeypatch.setattr(extraction, "_ocr_page_words", _fake_ocr)
+    report = extract_document(path)
+    fallback = [
+        value for value in _by_type(report.values, "amount")
+        if value.method == "rule.amount.ocr_total"
+    ]
+
+    assert [value.normalized_value for value in fallback] == ["100.00"]
+
+
 def test_repeated_invoice_numbers_are_suggested_once_per_page(tmp_path):
     from reportlab.pdfgen import canvas
 

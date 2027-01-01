@@ -199,6 +199,30 @@ def test_local_document_evaluation_emits_aggregate_only_report(tmp_path):
 
 
 
+def test_local_document_evaluation_reports_high_res_ocr_settings(tmp_path, monkeypatch):
+    path = tmp_path / "native-summary.pdf"
+    _draw(path, [
+        "This synthetic summary document has no target invoice values at all. Please review it carefully.",
+    ])
+
+    def _fake_ocr(path_, page_number, dpi=150, psm=6):
+        words = [
+            {"text": "Invoice", "x0": 72.0, "top": 90.0, "x1": 110.0, "bottom": 102.0},
+            {"text": "No:", "x0": 114.0, "top": 90.0, "x1": 136.0, "bottom": 102.0},
+            {"text": "INV-77", "x0": 140.0, "top": 90.0, "x1": 190.0, "bottom": 102.0},
+        ]
+        return words, 612.0, 792.0
+
+    monkeypatch.setattr(extraction, "_ocr_page_words", _fake_ocr)
+    report = evaluate_local_document(path, family="invoice", split="held_out", gold=[])
+
+    assert report["native"]["predicted_count"] == 0
+    assert report["ocr"]["settings"] == {"dpi": 150, "psm": 6}
+    assert report["ocr_high_res"]["settings"] == {"dpi": 300, "psm": 11}
+    assert report["ocr"]["predicted_count"] == 1
+    assert report["ocr_high_res"]["predicted_count"] == 1
+
+
 def test_negative_vendor_and_locale_fixture_has_no_false_positives(tmp_path):
     path = tmp_path / "negatives.pdf"
     _draw(path, [

@@ -386,32 +386,27 @@ def evaluate_local_document(
         ],
     }
     if evaluate_ocr:
-        with tempfile.TemporaryDirectory(prefix="ffl-local-ocr-") as tmp:
-            ocr_copy = Path(tmp) / "ocr-copy.pdf"
-            _render_image_only_pdf(path, ocr_copy, dpi=ocr_dpi)
-            ocr = evaluate_case(
-                case, ocr_copy,
-                extract_kwargs={"ocr_dpi": ocr_dpi, "ocr_psm": ocr_psm})
-            ocr["source_sha256"] = digest
-            ocr["settings"] = {"dpi": ocr_dpi, "psm": ocr_psm}
-            ocr["word_accuracy"] = _ocr_word_accuracy(path, dpi=ocr_dpi, psm=ocr_psm)
-            result["ocr"] = ocr
-        result["ocr_high_res"] = _evaluate_high_res_ocr(case, path, digest)
+        result["ocr"] = _evaluate_ocr_pass(
+            case, path, digest, dpi=ocr_dpi, psm=ocr_psm)
+        result["ocr_high_res"] = (
+            result["ocr"] if (ocr_dpi, ocr_psm) == (300, 11)
+            else _evaluate_ocr_pass(case, path, digest, dpi=300, psm=11)
+        )
     return result
 
 
-def _evaluate_high_res_ocr(case: dict[str, Any], path: Path,
-                           digest: str) -> dict[str, Any]:
-    """Measure the documented 300 dpi, `--psm 11` OCR comparison."""
-    with tempfile.TemporaryDirectory(prefix="ffl-local-ocr-hi-") as tmp:
+def _evaluate_ocr_pass(case: dict[str, Any], path: Path, digest: str,
+                       *, dpi: int, psm: int) -> dict[str, Any]:
+    """Render an image-only copy and score one OCR pass."""
+    with tempfile.TemporaryDirectory(prefix="ffl-local-ocr-") as tmp:
         ocr_copy = Path(tmp) / "ocr-copy.pdf"
-        _render_image_only_pdf(path, ocr_copy, dpi=300)
+        _render_image_only_pdf(path, ocr_copy, dpi=dpi)
         ocr = evaluate_case(
-            case, ocr_copy, extract_kwargs={"ocr_dpi": 300, "ocr_psm": 11})
-        ocr["source_sha256"] = digest
-        ocr["settings"] = {"dpi": 300, "psm": 11}
-        ocr["word_accuracy"] = _ocr_word_accuracy(path, dpi=300, psm=11)
-        return ocr
+            case, ocr_copy, extract_kwargs={"ocr_dpi": dpi, "ocr_psm": psm})
+    ocr["source_sha256"] = digest
+    ocr["settings"] = {"dpi": dpi, "psm": psm}
+    ocr["word_accuracy"] = _ocr_word_accuracy(path, dpi=dpi, psm=psm)
+    return ocr
 
 
 def evaluate_seed(workdir: Path) -> dict[str, Any]:
