@@ -215,7 +215,9 @@ def test_siret_values_are_extracted_as_their_own_type(tmp_path):
     drawing.drawString(72, 700, "SIRET : 12345678200077")
     drawing.drawString(72, 682, "SIRET : 98765432100029")
     drawing.drawString(72, 664, "SIRET : 12345678200077")
-    drawing.drawString(72, 646, "VAT No: FR 11 123 456 782")
+    drawing.drawString(72, 646, "SIREN : 552 100 554")
+    drawing.drawString(72, 628, "SIREN : 552100554")
+    drawing.drawString(72, 610, "VAT No: FR 11 123 456 782")
     drawing.save()
 
     report = extract_document(path)
@@ -224,11 +226,15 @@ def test_siret_values_are_extracted_as_their_own_type(tmp_path):
 
     assert [value.normalized_value for value in _by_type(values, "tax_id")] == ["FR11123456782"]
     assert sorted(value.normalized_value for value in sirets) == [
-        "12345678200077", "98765432100029"
+        "12345678200077", "552100554", "98765432100029"
     ]
-    assert all(value.label == "SIRET" for value in sirets)
-    assert all(value.method == "rule.siret.v1" for value in sirets)
+    by_value = {value.normalized_value: value for value in sirets}
+    assert by_value["12345678200077"].label == "SIRET"
+    assert by_value["12345678200077"].method == "rule.siret.v1"
+    assert by_value["552100554"].label == "SIREN"
+    assert by_value["552100554"].method == "rule.siren.v1"
     assert "siret" in extraction.ENTITY_TYPES
+    assert all(value.entity_type != "tax_id" for value in sirets)
 
 
 def test_phone_normalization_keeps_leading_plus_for_international_numbers():

@@ -12,13 +12,13 @@
     "split": "held_out",
     "source_sha256": "e340194b514ed7d01dfc7dca60ddc81bbee718756e29830dda227d65fe6de7f0",
     "expected_count": 16,
-    "predicted_count": 23,
+    "predicted_count": 26,
     "true_positive": 16,
-    "false_positive": 7,
+    "false_positive": 10,
     "false_negative": 0,
-    "precision": 0.6957,
+    "precision": 0.6154,
     "recall": 1.0,
-    "f1": 0.8205,
+    "f1": 0.7619,
     "raw_exact_rate": 0.875,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
@@ -88,9 +88,9 @@
       },
       "siret": {
         "expected": 0,
-        "predicted": 2,
+        "predicted": 5,
         "true_positive": 0,
-        "false_positive": 2,
+        "false_positive": 5,
         "false_negative": 0,
         "precision": 0.0,
         "recall": null,
@@ -110,7 +110,10 @@
     "false_positive_types": [
       "email",
       "siret",
+      "siret",
       "email",
+      "siret",
+      "siret",
       "siret",
       "amount",
       "email",
@@ -119,7 +122,7 @@
     "missed_types": [],
     "document_source": "native_text",
     "warnings": [],
-    "latency_ms": 892.137,
+    "latency_ms": 133.174,
     "page_statuses": [
       "extracted"
     ]
@@ -130,13 +133,13 @@
     "split": "held_out",
     "source_sha256": "e340194b514ed7d01dfc7dca60ddc81bbee718756e29830dda227d65fe6de7f0",
     "expected_count": 16,
-    "predicted_count": 17,
+    "predicted_count": 20,
     "true_positive": 10,
-    "false_positive": 7,
+    "false_positive": 10,
     "false_negative": 6,
-    "precision": 0.5882,
+    "precision": 0.5,
     "recall": 0.625,
-    "f1": 0.6061,
+    "f1": 0.5556,
     "raw_exact_rate": 0.8,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
@@ -204,6 +207,16 @@
         "recall": 0.0,
         "f1": 0.0
       },
+      "siret": {
+        "expected": 0,
+        "predicted": 3,
+        "true_positive": 0,
+        "false_positive": 3,
+        "false_negative": 0,
+        "precision": 0.0,
+        "recall": null,
+        "f1": 0.0
+      },
       "tax_id": {
         "expected": 2,
         "predicted": 1,
@@ -218,11 +231,14 @@
     "false_positive_types": [
       "email",
       "email",
+      "siret",
       "email",
+      "siret",
       "phone",
       "reference_id",
       "amount",
-      "amount"
+      "amount",
+      "siret"
     ],
     "missed_types": [
       "invoice_number",
@@ -234,7 +250,7 @@
     ],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 4281.262,
+    "latency_ms": 1063.255,
     "page_statuses": [
       "extracted"
     ],

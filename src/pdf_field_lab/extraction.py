@@ -321,6 +321,15 @@ _RULES: tuple[_Rule, ...] = (
         label_group="label",
     ),
     _Rule(
+        "siret", "rule.siren.v1", 0.9,
+        re.compile(
+            r"(?i)\b(?P<label>SIREN)\s*[:#\-]?\s*"
+            r"(?P<value>\d{3}\s?\d{3}\s?\d{3})(?!\s?\d)\b"
+        ),
+        _normalize_tax_id,
+        label_group="label",
+    ),
+    _Rule(
         "invoice_number", "rule.identifier.invoice_number", 0.9,
         re.compile(
             r"(?i)\b(?P<label>(?:tax\s+)?invoice|bill|facture)\s*(?:no\.?|number|num|#|n\u00b0|n\u00ba)\s*[:#\-]?\s*"
