@@ -284,14 +284,19 @@ Findings from this probe:
   precision 0.6957, F1 0.8205; OCR 20 to 18 predicted, 8 FP, precision
   0.5556, F1 0.5882). Focused test:
   `test_emails_in_electronic_address_and_website_footer_lines_are_skipped`.
-- SIREN values removed (fixed 2026-12-31): SIREN numbers are not invoice
-  party fields and appeared only as false positives (3 suggestions). The
-  SIREN rule is removed; the `siret` type stays for 14-digit SIRET numbers.
-  This removes 3 false positives. The 2 remaining SIRET suggestions are not
-  in the gold list. After the three false-positive fixes in this section,
-  native is 18 predicted / 16 TP / 2 FP / 0 FN (precision 0.8889, F1
-  0.9412). Focused test updated:
-  `test_siret_values_are_extracted_as_their_own_type`.
+- SIREN values removed (decision 2027-01-01): the gold manifest stays at the
+  16 key invoice fields and does not add the 3 SIREN values. SIREN numbers
+  are legal registration identifiers, not invoice party fields. The
+  `siret` rule is limited to 14-digit SIRET numbers only, and the SIREN rule
+  is removed. This removes 3 false positives. The 2 remaining SIRET
+  suggestions are not in the gold list. After the three false-positive
+  fixes in this section, native is 18 predicted / 16 TP / 2 FP / 0 FN
+  (precision 0.8889, F1 0.9412). Both probes were rerun on 2027-01-01 with
+  the SIRET-only rule and gave the same counts (Factur-X native 18
+  predicted / 16 TP / 2 FP, AWS native 9 predicted / 8 TP / 1 FP / 2 FN).
+  Focused test updated:
+  `test_siret_values_are_extracted_as_their_own_type` (it now also checks
+  that a 9-digit value labelled `SIRET` and both `SIREN` lines are rejected).
 - Website footer VAT number (fixed 2026-12-31): a VAT number printed on the
   legal footer line with a website is skipped by `tax_id` rules. This removes
   the last `tax_id` false positive (`tax_id` 2 predicted / 2 TP / 0 FP).
@@ -507,7 +512,7 @@ complete (see above); real-document review burden remains unmeasured.
   public-sample OCR probe, and the 2026-12-30 real public invoice probe are
   implemented. Comma-decimal amount normalization is fixed (2026-12-30),
   `VATEX` exemption codes are no longer typed as `tax_id`, spaced French VAT
-  numbers are extracted and SIRET/SIREN are extracted as their own `siret` type, a French invoice-number label
+  numbers are extracted and 14-digit SIRET values are extracted as their own `siret` type (9-digit SIREN values are not extracted), a French invoice-number label
   finds a value in a separate text block, a night-phone rule and a French
   purchase-order label extract the remaining Factur-X keys, a month-name date
   with a space before the comma is parsed, letters-only tax-id values are

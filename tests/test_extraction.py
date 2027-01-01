@@ -217,7 +217,8 @@ def test_siret_values_are_extracted_as_their_own_type(tmp_path):
     drawing.drawString(72, 664, "SIRET : 12345678200077")
     drawing.drawString(72, 646, "SIREN : 552 100 554")
     drawing.drawString(72, 628, "SIREN : 552100554")
-    drawing.drawString(72, 610, "VAT No: FR 11 123 456 782")
+    drawing.drawString(72, 610, "SIRET : 552 100 554")
+    drawing.drawString(72, 592, "VAT No: FR 11 123 456 782")
     drawing.save()
 
     report = extract_document(path)
@@ -230,6 +231,7 @@ def test_siret_values_are_extracted_as_their_own_type(tmp_path):
     ]
     assert all(value.label == "SIRET" for value in sirets)
     assert all(value.method == "rule.siret.v1" for value in sirets)
+    assert all(value.method != "rule.siren.v1" for value in values)
     assert all("552100554" not in (value.normalized_value or "") for value in values)
     assert "siret" in extraction.ENTITY_TYPES
     assert all(value.entity_type != "tax_id" for value in sirets)
