@@ -153,14 +153,16 @@ report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 16 | 26 | 16 | 10 | 0 | 0.6154 | 1.0 | 0.7619 |
-| Rendered OCR (Tesseract) | 16 | 20 | 10 | 10 | 6 | 0.5 | 0.625 | 0.5556 |
+| Native text | 16 | 23 | 16 | 7 | 0 | 0.6957 | 1.0 | 0.8205 |
+| Rendered OCR (Tesseract) | 16 | 18 | 10 | 8 | 6 | 0.5556 | 0.625 | 0.5882 |
 
 Native bbox validity was 1.0, grounding 0.875 (14 of 16); OCR word accuracy was
-0.399 on this dense small-font page. Earlier runs: after adding the SIREN
-rule, native 26 predicted / 16 TP / 10 FP / 0 FN (precision 0.6154,
-recall 1.0), OCR 20 predicted / 10 TP / 10 FP / 6 FN (precision 0.5,
-recall 0.625); after adding SIRET back as its own `siret` type, native 23 predicted / 16 TP / 7 FP / 0 FN
+0.399 on this dense small-font page. Earlier runs: after the email context
+skip, native 23 predicted / 16 TP / 7 FP / 0 FN (precision 0.6957,
+recall 1.0), OCR 18 predicted / 10 TP / 8 FP / 6 FN (precision 0.5556,
+recall 0.625); after adding the SIREN rule, native 26 predicted / 16 TP /
+10 FP / 0 FN (precision 0.6154, recall 1.0), OCR 20 predicted / 10 TP /
+10 FP / 6 FN (precision 0.5, recall 0.625); after adding SIRET back as its own `siret` type, native 23 predicted / 16 TP / 7 FP / 0 FN
 (precision 0.6957, recall 1.0), OCR unchanged; after the DEEE/penalty
 context skip, native 21 predicted / 16 TP / 5 FP / 0 FN (precision 0.7619,
 recall 1.0), OCR 17 predicted / 10 TP / 7 FP / 6 FN (precision 0.5882,
@@ -269,6 +271,14 @@ Findings from this probe:
   footer VAT number). Focused test:
   `test_siret_values_are_extracted_as_their_own_type` (with
   `test_vat_exemption_codes_are_not_tax_ids_and_vat_numbers_are_extracted`).
+- Email context lines (fixed 2026-12-31): 3 extra email suggestions came
+  from electronic-address metadata lines (an `(EM)` marker) and from a legal
+  footer line with a website (`www.` or URL). Email rules now skip a line
+  that contains `(EM)` or a web address. This removes all 3 email false
+  positives and 2 OCR email false positives (native 26 to 23 predicted, 7 FP,
+  precision 0.6957, F1 0.8205; OCR 20 to 18 predicted, 8 FP, precision
+  0.5556, F1 0.5882). Focused test:
+  `test_emails_in_electronic_address_and_website_footer_lines_are_skipped`.
 - The sample carries 2 embedded attachments (the Factur-X XML and a delivery
   note PDF), so the web upload lane would quarantine it as `embedded-files` by
   policy; the evaluation CLI reads it directly and does not use that lane.
@@ -330,8 +340,8 @@ paths; only latency changed in the refreshed artifact. A second rerun on
 precision/recall/F1; native grounding is 0.875 (7 of 8) because the kept
 `$4.11` occurrence is not on the first source line that carries the gold
 value. Later reruns on 2026-12-31 (repeated `tax_id` dedupe, SIRET removal,
-the DEEE/penalty context skip, SIRET as its own type, then the SIREN rule)
-kept the same counts and metrics too. Both public invoice probes now match the current code. Earlier runs the same day: after the probe follow-up fixes, native 23
+the DEEE/penalty context skip, SIRET as its own type, the SIREN rule, then
+the email context skip) kept the same counts and metrics too. Both public invoice probes now match the current code. Earlier runs the same day: after the probe follow-up fixes, native 23
 predicted / 10 TP / 13 FP / 0 FN (precision 0.4348, recall 1.0), OCR 22
 predicted / 10 TP / 12 FP / 0 FN (precision 0.4545, recall 1.0); earlier,
 native precision 0.4, recall 0.8; OCR precision 0.4091, recall 0.9.
@@ -451,6 +461,8 @@ complete (see above); real-document review burden remains unmeasured.
   `test_tax_total_in_column_without_currency_token_is_extracted`). Amount rules
   skip lines that carry `DEEE` or `Indemnit\u00e9 forfaitaire` context (2026-12-31;
   focused test `test_amounts_in_deee_and_flat_penalty_context_are_skipped`).
+  Email rules skip lines with `(EM)` or a web address (2026-12-31; focused
+  test `test_emails_in_electronic_address_and_website_footer_lines_are_skipped`).
   Open follow-up: dense-page OCR quality (see the OCR miss investigation
   above: 150 dpi resolution, label marker misreads, flattened columns, and a
   currency token on another line; 300 dpi with `--psm 11` raises word

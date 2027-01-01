@@ -445,6 +445,26 @@ def test_amounts_in_deee_and_flat_penalty_context_are_skipped(tmp_path):
     assert all(value.raw_text not in {"0,50 EUR", "40 \u20ac"} for value in _by_type(report.values, "amount"))
 
 
+def test_emails_in_electronic_address_and_website_footer_lines_are_skipped(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "email-context-skip.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Invoice totals for services shown in this document.")
+    drawing.drawString(72, 700, "CONTACT : M. CONTACT, 01 02 03 54 87, seller@seller.com")
+    drawing.drawString(72, 682, "Contact: 01 01 25 45 87, buyer@buyer.com")
+    drawing.drawString(72, 664, "Adresse electronique (EM) : other@seller.com")
+    drawing.drawString(72, 646, "Adresse de facturation (EM) : billing@buyer.com")
+    drawing.drawString(72, 628, "35 rue a moi, Ville Pays - footer@masociete.fr - www.masociete.fr - TVA FR32 123 456 789")
+    drawing.save()
+
+    report = extract_document(path)
+    emails = sorted(value.normalized_value for value in _by_type(report.values, "email"))
+
+    assert emails == ["buyer@buyer.com", "seller@seller.com"]
+
+
 def test_french_purchase_order_reference_and_contact_line_phone(tmp_path):
     from reportlab.pdfgen import canvas
 

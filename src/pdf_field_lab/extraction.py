@@ -55,6 +55,9 @@ _SINGLE_VALUE_ENTITY_TYPES = frozenset({"date", "amount", "tax_id", "siret"})
 # Amounts in these line contexts are breakdown or penalty text, not invoice
 # totals or line amounts.
 _AMOUNT_CONTEXT_SKIP = re.compile(r"(?i)\bDEEE\b|\bIndemnit[e\u00e9]\s+forfaitaire\b")
+# Emails on electronic-address metadata lines or website footer lines are
+# extra address text, not the invoice contact email.
+_EMAIL_CONTEXT_SKIP = re.compile(r"(?i)\(EM\)|\bwww\.|https?://")
 
 
 @dataclass(frozen=True)
@@ -1002,8 +1005,11 @@ def _extract_from_words(
             return
         line_text = " ".join(str(word["text"]) for word in line_words if str(word["text"]))
         skip_amounts = bool(_AMOUNT_CONTEXT_SKIP.search(line_text))
+        skip_emails = bool(_EMAIL_CONTEXT_SKIP.search(line_text))
         for rule in rules:
             if skip_amounts and rule.entity_type == "amount":
+                continue
+            if skip_emails and rule.entity_type == "email":
                 continue
             for match in rule.pattern.finditer(line_text):
                 if "value" not in rule.pattern.groupindex:
