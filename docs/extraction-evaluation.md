@@ -277,6 +277,36 @@ Findings from this probe:
   positives (review burden). This is one sparse real probe, not a general
   invoice accuracy claim.
 
+**OCR miss investigation for the Factur-X sample (2026-12-31, read-only):**
+the rendered OCR path (150 dpi, Tesseract 5.5.5, `--psm 6`) misses the
+invoice number and 2 of the 3 gold amounts. Local inspection of the OCR
+words and a small render/PSM comparison found these main causes:
+
+- Dense small-font page at 150 dpi: word accuracy against the native text is
+  0.399 at `--psm 6` (0.478 at `--psm 4`, 0.663 at `--psm 11`). Digits and
+  letters are confused (`0` as `z` or `O`, `8` as `B`), so the invoice-number
+  value and other values do not match.
+- Invoice label marker: the `N°` marker after `FACTURE` is read as `NGS`, so
+  the invoice-number label rule cannot anchor on that line. At 300 dpi the
+  number is found as a token, but the leading letter is still lost.
+- Column layout is flattened: `--psm 6` merges columns into long lines. The
+  `TOTAL TVA` header and the bare tax-total value lose their column
+  alignment, so `rule.amount.column_total` cannot anchor. The same merge puts
+  a penalty amount and the net total on one line without a currency token.
+- Currency token separation: the net total appears on a line without its
+  `EUR` token, and the amount rule needs a currency token for a bare amount.
+  Rendering at 300 dpi raises word accuracy to 0.765 (`--psm 6`), 0.889
+  (`--psm 4`), or 0.907 (`--psm 11`) and recovers an invoice-number token,
+  but the two missed amounts stay missed.
+
+Focused follow-up (FFL-EXT-010, not implemented): measure the OCR path at
+300 dpi with `--psm 11` (or `--psm 4`) in the probe report; add narrow
+OCR-path fallbacks for (a) a bare comma/dot number near a total label such
+as `TOTAL HT` or `NET A PAYER` when the currency token is on another line,
+and (b) a tax-total value when the `TOTAL TVA` header words are present but
+misaligned; add a focused test for each fallback. Do not add general digit
+repair.
+
 **Second real public invoice probe (2026-12-30):** `AmazonWebServices.pdf`
 (1-page US invoice in USD from the public `invoice-x/invoice2data` test
 fixtures, SHA-256 prefix `2e21d50f59a9`, family `invoice`, split `held_out`,
@@ -420,8 +450,11 @@ complete (see above); real-document review burden remains unmeasured.
   tests `test_duplicate_date_and_amount_values_are_suggested_once_per_page`,
   `test_tax_total_in_column_without_currency_token_is_extracted`). Amount rules
   skip lines that carry `DEEE` or `Indemnit\u00e9 forfaitaire` context (2026-12-31;
-  focused test `test_amounts_in_deee_and_flat_penalty_context_are_skipped`). Open
-  follow-up: dense-page OCR quality. Real OCR
+  focused test `test_amounts_in_deee_and_flat_penalty_context_are_skipped`).
+  Open follow-up: dense-page OCR quality (see the OCR miss investigation
+  above: 150 dpi resolution, label marker misreads, flattened columns, and a
+  currency token on another line; 300 dpi with `--psm 11` raises word
+  accuracy to 0.907 but does not recover the two missed amounts). Real OCR
   quality on scanned invoice/report documents remains unmeasured;
   `not_found`/ambiguity preset states are covered by
   `tests/test_extraction_presets.py`, not yet by an aggregate gold metric.
