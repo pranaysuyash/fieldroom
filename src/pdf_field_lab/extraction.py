@@ -83,6 +83,11 @@ _CURRENCY_IN_TEXT = re.compile(
     r"(?i)(?<![A-Za-z])(?:INR|USD|EUR|GBP|Rs\.?)(?![A-Za-z])|\u20b9|\$|\u20ac|\u00a3"
 )
 _LINE_DATE = re.compile(r"(?i)\bdu\s+\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b")
+# A German label that OCR can leave on a line by itself, with the value on
+# the next line (for example "Kauferreferenz" after a merged address line).
+_GERMAN_LABEL_END = re.compile(
+    r"(?i)(?:Rechnungsnummer|K(?:\u00e4|ae|a)uferreferenz|USt[\-\s]?[Il1]dNr\.?)\s*$"
+)
 
 
 def _is_line_item_row(line_text: str) -> bool:
@@ -220,6 +225,8 @@ def _amount_decimal_text(raw: str) -> str:
     """
     if re.fullmatch(r"[0-9]{1,3}(?: [0-9]{3})+(?:[.,][0-9]{1,2})?", raw):
         raw = raw.replace(" ", "")
+    if re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?", raw):
+        return raw.replace(".", "").replace(",", ".")
     if "." in raw:
         return raw.replace(",", "")
     if re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+", raw):
@@ -239,6 +246,15 @@ def _normalize_amount(match: re.Match[str]) -> str | None:
     currency = currency.replace("Rs.", "INR").replace("Rs", "INR").replace("$", "USD")
     currency = currency.replace("€", "EUR").replace("£", "GBP").upper()
     return f"{currency} {amount:.2f}"
+
+
+def _normalize_bare_amount(match: re.Match[str]) -> str | None:
+    number = _amount_decimal_text(match.group("value"))
+    try:
+        amount = float(number)
+    except ValueError:
+        return None
+    return f"{amount:.2f}"
 
 
 def _normalize_identifier(match: re.Match[str]) -> str | None:
@@ -272,7 +288,7 @@ def _label_from(match: re.Match[str], group: str | None, fallback: str) -> str:
     return fallback
 
 
-_AMOUNT_NUMBER = r"(?:[0-9]{1,3}(?: [0-9]{3})+(?:[.,][0-9]{1,2})?|[0-9]{1,3}(?:,[0-9]{2,3})+|[0-9]+)(?:\.[0-9]{1,2})?"
+_AMOUNT_NUMBER = r"(?:[0-9]{1,3}(?: [0-9]{3})+(?:[.,][0-9]{1,2})?|[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?|[0-9]{1,3}(?:,[0-9]{2,3})+|[0-9]+)(?:\.[0-9]{1,2})?"
 _CURRENCY = r"(?:₹|Rs\.?|INR|USD|EUR|GBP|\$|€|£)"
 _MONTH_NAME = (
     r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|"
@@ -298,6 +314,24 @@ _RULES: tuple[_Rule, ...] = (
         re.compile(rf"(?<![0-9A-Za-z])(?<![0-9]\s)(?P<value>{_AMOUNT_NUMBER})\s*(?P<currency>{_CURRENCY})(?!\w)"),
         _normalize_amount,
         raw_full=True,
+    ),
+    _Rule(
+        "amount", "rule.amount.de_thousands", 0.86,
+        # German dot-thousands with a comma decimal (for example "2.280,00").
+        re.compile(r"(?<![\d.,])(?P<value>[0-9]{1,3}(?:\.[0-9]{3})+,[0-9]{2})(?![\d.,])"),
+        _normalize_bare_amount,
+    ),
+    _Rule(
+        "amount", "rule.amount.de_decimal", 0.84,
+        # German amount rows with a German label or unit (for example
+        # "Nettobetrag 2.940,00" or "USt. ... 558,60"). The last comma
+        # decimal on the line is the row value; a unit price before it is not.
+        re.compile(
+            r"(?i)\b(?:Nettobetrag|Zwischensumme|Gesamtbetrag|Bruttobetrag|"
+            r"Rechnungsbetrag|USt\.?|MwSt\.?|Umsatzsteuer|Mehrwertsteuer|Std\.?)"
+            r"(?![A-Za-z]).*?(?P<value>[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2})\s*$"
+        ),
+        _normalize_bare_amount,
     ),
     _Rule(
         "date", "rule.date.iso", 0.95,
@@ -332,6 +366,7 @@ _RULES: tuple[_Rule, ...] = (
         "tax_id", "rule.tax_id.label_anchor", 0.88,
         re.compile(
             r"(?i)\b(?P<label>GSTIN|GST\s*(?:IN|No\.?|Number)|PAN|TIN|VAT\s*(?:No\.?|Number)?|"
+            r"USt[\-\s]?[Il1]dNr\.?|USt[\-\s]?ID|"
             r"Tax\s*ID|CIN|UEN|ABN|EIN|Registration\s*(?:No\.?|Number))(?![A-Za-z])\s*[:#\-]?\s*"
             r"(?P<value>[A-Za-z0-9][A-Za-z0-9\-/]{5,19})\b"
         ),
@@ -416,6 +451,24 @@ _RULES: tuple[_Rule, ...] = (
         re.compile(
             r"(?i)\b(?P<label>(?:(?:num[e\u00e9]ro|n[\u00b0o])\s+(?:de\s+)?)?dossier)"
             r"(?:\s*(?:n[\u00b0o]|no\.?|num[e\u00e9]ro)\s*[:#]?|\s*[:#])\s*"
+            r"(?P<value>[A-Za-z0-9][A-Za-z0-9/_-]{1,29})\b"
+        ),
+        _normalize_identifier,
+        label_group="label",
+    ),
+    _Rule(
+        "invoice_number", "rule.identifier.invoice_number", 0.9,
+        re.compile(
+            r"(?i)\b(?P<label>Rechnungsnummer|Rechnungs[\-\s]?Nr\.?)\s*[:#\-]?\s*"
+            r"(?P<value>[A-Za-z0-9][A-Za-z0-9/_-]{1,29})\b"
+        ),
+        _normalize_identifier,
+        label_group="label",
+    ),
+    _Rule(
+        "reference_id", "rule.identifier.reference_id", 0.86,
+        re.compile(
+            r"(?i)\b(?P<label>K(?:\u00e4|ae|a)uferreferenz)\s*[:#\-]?\s*"
             r"(?P<value>[A-Za-z0-9][A-Za-z0-9/_-]{1,29})\b"
         ),
         _normalize_identifier,
@@ -1308,7 +1361,7 @@ def _extract_from_words(
         for offset in (1, 2):
             for first, later in zip(lines, lines[offset:]):
                 first_text = " ".join(str(word["text"]) for word in first if str(word["text"])).strip()
-                if not first_text.endswith((":", "#")):
+                if not first_text.endswith((":", "#")) and not _GERMAN_LABEL_END.search(first_text):
                     continue
                 scan([*first, *later], label_rules)
     column_candidates = _column_tax_total_candidates(

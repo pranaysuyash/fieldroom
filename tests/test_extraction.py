@@ -716,6 +716,68 @@ def test_french_dossier_number_is_extracted_as_reference_id(tmp_path):
     assert references[0].method == "rule.identifier.reference_id"
 
 
+def test_german_invoice_labels_extract_number_tax_id_and_buyer_reference(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "german-labels.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Rechnungsnummer RE-2026-1001")
+    drawing.drawString(72, 700, "USt-IdNr.: DE123456789")
+    drawing.drawString(72, 682, "K\u00e4uferreferenz 4500012345")
+    drawing.save()
+
+    report = extract_document(path)
+    numbers = _by_type(report.values, "invoice_number")
+    tax_ids = _by_type(report.values, "tax_id")
+    references = _by_type(report.values, "reference_id")
+
+    assert [value.normalized_value for value in numbers] == ["RE-2026-1001"]
+    assert numbers[0].label == "Rechnungsnummer"
+    assert [value.normalized_value for value in tax_ids] == ["DE123456789"]
+    assert tax_ids[0].label == "USt-IdNr."
+    assert [value.normalized_value for value in references] == ["4500012345"]
+    assert references[0].label == "K\u00e4uferreferenz"
+
+
+def test_german_label_ocr_variants_extract_tax_id_and_buyer_reference(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "german-ocr-labels.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "20095 Hamburg Kauferreferenz")
+    drawing.drawString(72, 700, "4500012345")
+    drawing.drawString(72, 682, "USt-ldNr.: DE123456789")
+    drawing.save()
+
+    report = extract_document(path)
+    tax_ids = _by_type(report.values, "tax_id")
+    references = _by_type(report.values, "reference_id")
+
+    assert [value.normalized_value for value in tax_ids] == ["DE123456789"]
+    assert [value.normalized_value for value in references] == ["4500012345"]
+
+
+def test_german_dot_thousands_and_comma_decimal_amounts_are_normalized(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "german-amounts.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Nettobetrag 2.940,00")
+    drawing.drawString(72, 700, "USt. 19,00 % auf 2.940,00 558,60")
+    drawing.drawString(72, 682, "Gesamtbetrag EUR 3.498,60")
+    drawing.drawString(72, 664, "Projektmanagement 6 Std. 110,00 660,00")
+    drawing.save()
+
+    report = extract_document(path)
+    amounts = [value.normalized_value for value in _by_type(report.values, "amount")]
+
+    assert extraction._normalize_kind("amount", "2.280,00") == "2280.00"
+    assert amounts == ["2940.00", "558.60", "EUR 3498.60", "660.00"]
+
+
 def test_plain_dossier_label_is_extracted_as_reference_id(tmp_path):
     from reportlab.pdfgen import canvas
 

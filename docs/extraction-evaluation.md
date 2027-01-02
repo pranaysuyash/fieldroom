@@ -540,24 +540,31 @@ both now hold the default 300 dpi `--psm 4` pass.
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 13 | 6 | 5 | 1 | 8 | 0.8333 | 0.3846 | 0.5263 |
-| Rendered OCR (default, 300 dpi, `--psm 4`) | 13 | 6 | 5 | 1 | 8 | 0.8333 | 0.3846 | 0.5263 |
+| Native text | 13 | 13 | 13 | 0 | 0 | 1.0 | 1.0 | 1.0 |
+| Rendered OCR (default, 300 dpi, `--psm 4`) | 13 | 13 | 13 | 0 | 0 | 1.0 | 1.0 | 1.0 |
 
-Native grounding was 1.0 (5 of 5); OCR word accuracy is 0.8912 at 300 dpi
-`--psm 4` (0.8776 at `--psm 11`). Findings:
+Native grounding is 1.0 (13 of 13); OCR word accuracy is 0.8912 at 300 dpi
+`--psm 4` (0.8776 at `--psm 11`). Before the German-locale rules (2027-01-02),
+native and OCR each scored 6 predicted / 5 TP / 1 FP / 8 FN (precision
+0.8333, recall 0.3846, F1 0.5263). Findings:
 
-- Matched on every path: the 3 dot-separated dates (`01.10.2026`,
-  `28.09.2026`, `31.10.2026`), the email, and the international phone. This
-  shows that German `DD.MM.YYYY` dates work.
-- Missed on every path: the invoice number (`Rechnungsnummer` label not
-  recognized), 5 amounts (dot-thousands with a comma decimal such as
-  `2.280,00`, `2.940,00`, `558,60`, and `3.498,60`; bare amounts also have no
-  currency token), the VAT ID (`USt-IdNr.:` label not recognized; `tax_id` 0 of
-  1), and the buyer reference (`Käuferreferenz` label not recognized;
-  `reference_id` 0 of 1). The `Gesamtbetrag EUR 3.498,60` line produces the
-  one false positive: a partial `EUR 3` amount.
-- OCR matches the native counts at both settings. The German-locale rules are
-  left open for a focused follow-up; this probe task only records the family.
+- Matched on every path before the German rules: the 3 dot-separated dates
+  (`01.10.2026`, `28.09.2026`, `31.10.2026`), the email, and the international
+  phone. This shows that German `DD.MM.YYYY` dates work.
+- German labels (fixed 2027-01-02): `Rechnungsnummer` extracts the invoice
+  number, `USt-IdNr.` extracts the VAT ID, and `Käuferreferenz` extracts the
+  buyer reference. OCR variants use `USt-ldNr.` and `Kauferreferenz`, with
+  the buyer reference value on the next line. Focused tests:
+  `test_german_invoice_labels_extract_number_tax_id_and_buyer_reference`,
+  `test_german_label_ocr_variants_extract_tax_id_and_buyer_reference`.
+- Dot-thousands amounts (fixed 2027-01-02): `2.280,00` and `1.234,56` parse
+  as dot-thousands with a comma decimal. `rule.amount.de_thousands` reads
+  bare German thousands amounts, and `rule.amount.de_decimal` reads German
+  amount rows such as `Nettobetrag 2.940,00` or `USt. ... 558,60`. The
+  `Gesamtbetrag EUR 3.498,60` line now yields `EUR 3498.60` instead of the
+  old partial `EUR 3` false positive. Focused test:
+  `test_german_dot_thousands_and_comma_decimal_amounts_are_normalized`.
+- OCR matches the native counts under the default 300 dpi `--psm 4` pass.
 - Limits: one document and one reviewer's key-field gold list. The sample has
   an embedded XRechnung attachment; the direct evaluation lane reads it as is.
 
@@ -679,11 +686,15 @@ complete (see above); real-document review burden remains unmeasured.
   `test_ocr_misaligned_tax_total_under_header_falls_back`).
   A second real public invoice family, German ZUGFeRD (`invoice-de`), was
   added with its own local gold manifest and the 300 dpi probes (2027-01-02):
-  native and default 300 dpi `--psm 4` each give 6 predicted / 5 TP / 1 FP /
-  8 FN (precision 0.8333, recall 0.3846, F1 0.5263); reports
-  `artifacts/extraction-local-probe/2027-01-02-zugferd-de-invoice-eval.json`
-  and `2027-01-02-zugferd-de-invoice-psm4-eval.json`. German label and
-  dot-thousands amount rules remain open. Real OCR
+  German label rules (`Rechnungsnummer`, `USt-IdNr.`, `Käuferreferenz`) and
+  dot-thousands amount rules (`rule.amount.de_thousands`,
+  `rule.amount.de_decimal`) now give native and default 300 dpi `--psm 4`
+  13 predicted / 13 TP / 0 FP / 0 FN (precision 1.0, recall 1.0, F1 1.0);
+  focused tests `test_german_invoice_labels_extract_number_tax_id_and_buyer_reference`,
+  `test_german_label_ocr_variants_extract_tax_id_and_buyer_reference`, and
+  `test_german_dot_thousands_and_comma_decimal_amounts_are_normalized`.
+  Reports `artifacts/extraction-local-probe/2027-01-02-zugferd-de-invoice-eval.json`
+  and `2027-01-02-zugferd-de-invoice-psm4-eval.json`. Real OCR
   quality on scanned invoice/report documents remains unmeasured; the
   Netpresse probe's French `dossier` reference label and repeated
   `invoice_number` footer line are fixed (2027-01-01; focused tests
