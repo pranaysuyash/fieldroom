@@ -12,13 +12,13 @@
     "split": "held_out",
     "source_sha256": "c7711ffe4f0c820d2bc3f1d15e0f5075b8cf3e9c831401beaa9cc36760ec11fc",
     "expected_count": 9,
-    "predicted_count": 16,
+    "predicted_count": 9,
     "true_positive": 9,
-    "false_positive": 7,
+    "false_positive": 0,
     "false_negative": 0,
-    "precision": 0.5625,
+    "precision": 1.0,
     "recall": 1.0,
-    "f1": 0.72,
+    "f1": 1.0,
     "raw_exact_rate": 1.0,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
@@ -28,23 +28,23 @@
     "per_type": {
       "amount": {
         "expected": 3,
-        "predicted": 8,
+        "predicted": 3,
         "true_positive": 3,
-        "false_positive": 5,
+        "false_positive": 0,
         "false_negative": 0,
-        "precision": 0.375,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.5455
+        "f1": 1.0
       },
       "date": {
         "expected": 1,
-        "predicted": 2,
+        "predicted": 1,
         "true_positive": 1,
-        "false_positive": 1,
+        "false_positive": 0,
         "false_negative": 0,
-        "precision": 0.5,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.6667
+        "f1": 1.0
       },
       "email": {
         "expected": 1,
@@ -68,13 +68,13 @@
       },
       "phone": {
         "expected": 1,
-        "predicted": 2,
+        "predicted": 1,
         "true_positive": 1,
-        "false_positive": 1,
+        "false_positive": 0,
         "false_negative": 0,
-        "precision": 0.5,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.6667
+        "f1": 1.0
       },
       "reference_id": {
         "expected": 1,
@@ -97,19 +97,11 @@
         "f1": 1.0
       }
     },
-    "false_positive_types": [
-      "date",
-      "amount",
-      "amount",
-      "amount",
-      "amount",
-      "amount",
-      "phone"
-    ],
+    "false_positive_types": [],
     "missed_types": [],
     "document_source": "native_text",
     "warnings": [],
-    "latency_ms": 97.287,
+    "latency_ms": 99.892,
     "page_statuses": [
       "extracted"
     ]
@@ -120,13 +112,13 @@
     "split": "held_out",
     "source_sha256": "c7711ffe4f0c820d2bc3f1d15e0f5075b8cf3e9c831401beaa9cc36760ec11fc",
     "expected_count": 9,
-    "predicted_count": 15,
+    "predicted_count": 9,
     "true_positive": 8,
-    "false_positive": 7,
+    "false_positive": 1,
     "false_negative": 1,
-    "precision": 0.5333,
+    "precision": 0.8889,
     "recall": 0.8889,
-    "f1": 0.6667,
+    "f1": 0.8889,
     "raw_exact_rate": 1.0,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
@@ -136,23 +128,23 @@
     "per_type": {
       "amount": {
         "expected": 3,
-        "predicted": 7,
+        "predicted": 3,
         "true_positive": 3,
-        "false_positive": 4,
+        "false_positive": 0,
         "false_negative": 0,
-        "precision": 0.4286,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.6
+        "f1": 1.0
       },
       "date": {
         "expected": 1,
-        "predicted": 2,
+        "predicted": 1,
         "true_positive": 1,
-        "false_positive": 1,
+        "false_positive": 0,
         "false_negative": 0,
-        "precision": 0.5,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.6667
+        "f1": 1.0
       },
       "email": {
         "expected": 1,
@@ -176,13 +168,13 @@
       },
       "phone": {
         "expected": 1,
-        "predicted": 2,
+        "predicted": 1,
         "true_positive": 1,
-        "false_positive": 1,
+        "false_positive": 0,
         "false_negative": 0,
-        "precision": 0.5,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.6667
+        "f1": 1.0
       },
       "reference_id": {
         "expected": 1,
@@ -206,12 +198,6 @@
       }
     },
     "false_positive_types": [
-      "date",
-      "amount",
-      "amount",
-      "amount",
-      "amount",
-      "phone",
       "email"
     ],
     "missed_types": [
@@ -219,7 +205,7 @@
     ],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 490.634,
+    "latency_ms": 685.418,
     "page_statuses": [
       "extracted"
     ],
@@ -251,13 +237,13 @@
     "split": "held_out",
     "source_sha256": "c7711ffe4f0c820d2bc3f1d15e0f5075b8cf3e9c831401beaa9cc36760ec11fc",
     "expected_count": 9,
-    "predicted_count": 14,
+    "predicted_count": 9,
     "true_positive": 9,
-    "false_positive": 5,
+    "false_positive": 0,
     "false_negative": 0,
-    "precision": 0.6429,
+    "precision": 1.0,
     "recall": 1.0,
-    "f1": 0.7826,
+    "f1": 1.0,
     "raw_exact_rate": 1.0,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
@@ -267,23 +253,23 @@
     "per_type": {
       "amount": {
         "expected": 3,
-        "predicted": 6,
+        "predicted": 3,
         "true_positive": 3,
-        "false_positive": 3,
+        "false_positive": 0,
         "false_negative": 0,
-        "precision": 0.5,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.6667
+        "f1": 1.0
       },
       "date": {
         "expected": 1,
-        "predicted": 2,
+        "predicted": 1,
         "true_positive": 1,
-        "false_positive": 1,
+        "false_positive": 0,
         "false_negative": 0,
-        "precision": 0.5,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.6667
+        "f1": 1.0
       },
       "email": {
         "expected": 1,
@@ -307,13 +293,13 @@
       },
       "phone": {
         "expected": 1,
-        "predicted": 2,
+        "predicted": 1,
         "true_positive": 1,
-        "false_positive": 1,
+        "false_positive": 0,
         "false_negative": 0,
-        "precision": 0.5,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.6667
+        "f1": 1.0
       },
       "reference_id": {
         "expected": 1,
@@ -336,17 +322,11 @@
         "f1": 1.0
       }
     },
-    "false_positive_types": [
-      "amount",
-      "date",
-      "amount",
-      "amount",
-      "phone"
-    ],
+    "false_positive_types": [],
     "missed_types": [],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 808.176,
+    "latency_ms": 1968.245,
     "page_statuses": [
       "extracted"
     ],

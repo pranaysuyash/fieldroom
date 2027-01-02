@@ -402,6 +402,43 @@ def test_space_thousands_amounts_are_not_split_into_partial_numbers(tmp_path):
     assert extraction._normalize_kind("amount", "EUR 1 250 000") == "EUR 1250000.00"
 
 
+def test_line_item_rows_skip_unit_prices_and_line_date(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "line-items.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 740, "D\u00e9signation Nombre P.U. HT Montant HT")
+    drawing.drawString(72, 720, "le-tout-lyon.fr du 06/12/2022 45,93 \u20ac")
+    drawing.drawString(72, 700, "Justificatif PDF 1 0,75 \u20ac 0,75 \u20ac")
+    drawing.drawString(72, 680, "Justificatif Papier 0 3,50 \u20ac 0 \u20ac")
+    drawing.drawString(72, 660, "Date : 28/11/2022")
+    drawing.drawString(72, 640, "Total HT : 46,68 \u20ac")
+    drawing.drawString(72, 620, "TVA 20% : 9,34 \u20ac")
+    drawing.save()
+
+    report = extract_document(path)
+    amounts = sorted(value.normalized_value for value in _by_type(report.values, "amount"))
+    dates = [value.normalized_value for value in _by_type(report.values, "date")]
+
+    assert amounts == ["EUR 46.68", "EUR 9.34"]
+    assert dates == ["2022-11-28"]
+
+
+def test_repeated_phone_numbers_are_suggested_once_per_page(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "repeated-phone.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Contact : 01 71 17 61 67")
+    drawing.drawString(72, 700, "T\u00e9l : 01 71 17 61 67")
+    drawing.save()
+
+    report = extract_document(path)
+    assert [value.normalized_value for value in _by_type(report.values, "phone")] == ["0171176167"]
+
+
 def test_repeated_vat_numbers_are_suggested_once_per_page(tmp_path):
     from reportlab.pdfgen import canvas
 

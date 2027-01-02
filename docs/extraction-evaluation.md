@@ -390,15 +390,21 @@ aggregate report is tracked
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Native text | 9 | 16 | 9 | 7 | 0 | 0.5625 | 1.0 | 0.72 |
-| Rendered OCR (150 dpi, `--psm 6`) | 9 | 15 | 8 | 7 | 1 | 0.5333 | 0.8889 | 0.6667 |
-| Rendered OCR (300 dpi, `--psm 11`) | 9 | 14 | 9 | 5 | 0 | 0.6429 | 1.0 | 0.7826 |
+| Native text | 9 | 9 | 9 | 0 | 0 | 1.0 | 1.0 | 1.0 |
+| Rendered OCR (150 dpi, `--psm 6`) | 9 | 9 | 8 | 1 | 1 | 0.8889 | 0.8889 | 0.8889 |
+| Rendered OCR (300 dpi, `--psm 11`) | 9 | 9 | 9 | 0 | 0 | 1.0 | 1.0 | 1.0 |
 
 Native grounding was 1.0 (9 of 9); OCR word accuracy was 0.9433 at 150 dpi
 and 0.8138 at 300 dpi. Earlier run on 2026-12-31 (before the dossier rule and
 `invoice_number` dedupe): native 16 predicted / 8 TP / 8 FP / 1 FN (precision
 0.5, recall 0.8889), default OCR 15 predicted / 7 TP / 8 FP / 2 FN, high-res
-OCR 14 predicted / 8 TP / 6 FP / 1 FN. Findings:
+OCR 14 predicted / 8 TP / 6 FP / 1 FN. A rerun on 2027-01-02 after the
+line-item and phone false-positive reductions gives native 9 predicted / 9 TP
+/ 0 FP / 0 FN (precision 1.0, recall 1.0, F1 1.0), 150 dpi OCR 9 predicted /
+8 TP / 1 FP / 1 FN (precision 0.8889, recall 0.8889, F1 0.8889; the one
+miss and one false positive are the seller email), and 300 dpi OCR 9
+predicted / 9 TP / 0 FP / 0 FN (precision 1.0, recall 1.0, F1 1.0). The
+Factur-X and AWS probes kept their counts. Findings:
 
 - The three totals, the invoice date, the seller email, the seller phone, the
   SIRET, and the `Numéro de dossier` reference matched on the native path.
@@ -414,12 +420,23 @@ OCR 14 predicted / 8 TP / 6 FP / 1 FN. Findings:
   per-page value dedupe set, so the footer repeat is dropped. This removes 1
   false positive on every path (`invoice_number` 1 predicted / 1 TP). Focused
   test: `test_repeated_invoice_numbers_are_suggested_once_per_page`.
-- Line-item unit prices and the line-item date (0,75 €, 3,50 €, 0 €, and
-  06/12/2022) are true values outside the key-field gold list; they count as
-  6 extra amount/date suggestions. One extra phone suggestion remains.
+- Line-item false positives (fixed 2027-01-02): unit prices and the
+  line-item date (`0,75 €`, `3,50 €`, `0 €`, the partial amounts `93 €`,
+  `75 €`, and `50 €`, and `06/12/2022`) were true values outside the
+  key-field gold list, so they counted as 6 extra amount/date suggestions.
+  Amount and date rules now skip a line-item row: a line with two currency
+  tokens (unit price and line amount) or a `du <date>` plus an amount,
+  unless the line starts with a total or tax label. `phone` is now in the
+  per-page value dedupe set, so the repeated seller phone adds no second
+  suggestion. Focused tests:
+  `test_line_item_rows_skip_unit_prices_and_line_date`,
+  `test_repeated_phone_numbers_are_suggested_once_per_page`. This removes
+  all 7 native false positives and all 5 in 300 dpi OCR; the 150 dpi OCR
+  pass keeps only one email false positive and one email miss from OCR text.
 - Limits: one more French invoice layout, one reviewer's key-field gold
   list. It shows that totals, dates, comma decimals, footer skips, and the
-  French dossier label generalize; line-item values remain extra suggestions.
+  French dossier label generalize; line-item rows no longer add amount or
+  date suggestions.
 
 **Second real public invoice probe (2026-12-30):** `AmazonWebServices.pdf`
 (1-page US invoice in USD from the public `invoice-x/invoice2data` test
@@ -639,9 +656,16 @@ complete (see above); real-document review burden remains unmeasured.
   Netpresse probe's French `dossier` reference label and repeated
   `invoice_number` footer line are fixed (2027-01-01; focused tests
   `test_french_dossier_number_is_extracted_as_reference_id`,
-  `test_repeated_invoice_numbers_are_suggested_once_per_page`), and the
-  Netpresse probe rerun scores native 16 predicted / 9 TP / 7 FP / 0 FN
-  (precision 0.5625, recall 1.0, F1 0.72);
+  `test_repeated_invoice_numbers_are_suggested_once_per_page`), the
+  Netpresse line-item rows now skip amount/date suggestions and repeated
+  phones are deduped (2027-01-02; focused tests
+  `test_line_item_rows_skip_unit_prices_and_line_date`,
+  `test_repeated_phone_numbers_are_suggested_once_per_page`), and the
+  Netpresse probe rerun scores native 9 predicted / 9 TP / 0 FP / 0 FN
+  (precision 1.0, recall 1.0, F1 1.0), 150 dpi OCR 9 predicted / 8 TP /
+  1 FP / 1 FN (precision 0.8889, recall 0.8889, F1 0.8889), 300 dpi OCR 9
+  predicted / 9 TP / 0 FP / 0 FN (precision 1.0, recall 1.0, F1 1.0);
+  Factur-X and AWS counts are unchanged;
   `not_found`/ambiguity preset states are covered by
   `tests/test_extraction_presets.py`, not yet by an aggregate gold metric.
 - Repeated-row grouping (`line_items`, `relation.line_item.v1`) and manual

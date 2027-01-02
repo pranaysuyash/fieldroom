@@ -51,7 +51,9 @@ REVIEW_STATES: tuple[str, ...] = (
 MIN_NATIVE_TEXT_CHARS = 40
 MAX_VALUES_PER_PAGE = 200
 # One review suggestion per distinct value per page for these high-repeat types.
-_SINGLE_VALUE_ENTITY_TYPES = frozenset({"date", "amount", "tax_id", "siret", "invoice_number"})
+_SINGLE_VALUE_ENTITY_TYPES = frozenset(
+    {"date", "amount", "tax_id", "siret", "invoice_number", "phone"}
+)
 # Amounts in these line contexts are breakdown or penalty text, not invoice
 # totals or line amounts.
 _AMOUNT_CONTEXT_SKIP = re.compile(
@@ -68,6 +70,25 @@ _TAX_ID_CONTEXT_SKIP = re.compile(
     r"(?=.*\S+@\S+\.\S+)(?=.*\b\d{1,4}\s+(?:[\w'\u2019.-]+\s+){0,3}"
     r"(?:rue|avenue|boulevard|street|road|stra(?:\u00df|ss)e|platz)\b)"
 )
+# A line-item row carries unit prices or a line date, not an invoice total or
+# invoice date. A two-currency row is a unit price plus a line amount; a row
+# with a `du <date>` and an amount is a dated service line.
+_TOTAL_ROW_LABEL = re.compile(
+    r"(?i)^\s*(?:total|sous[- ]total|subtotal|tva|vat|net|montant|taxe)\b"
+)
+_CURRENCY_IN_TEXT = re.compile(
+    r"(?i)(?<![A-Za-z])(?:INR|USD|EUR|GBP|Rs\.?)(?![A-Za-z])|\u20b9|\$|\u20ac|\u00a3"
+)
+_LINE_DATE = re.compile(r"(?i)\bdu\s+\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b")
+
+
+def _is_line_item_row(line_text: str) -> bool:
+    if _TOTAL_ROW_LABEL.match(line_text):
+        return False
+    currency_count = len(_CURRENCY_IN_TEXT.findall(line_text))
+    if currency_count >= 2:
+        return True
+    return currency_count >= 1 and bool(_LINE_DATE.search(line_text))
 
 
 @dataclass(frozen=True)
@@ -1126,12 +1147,15 @@ def _extract_from_words(
         skip_amounts = bool(_AMOUNT_CONTEXT_SKIP.search(line_text))
         skip_emails = bool(_EMAIL_CONTEXT_SKIP.search(line_text))
         skip_tax_ids = bool(_TAX_ID_CONTEXT_SKIP.search(line_text))
+        skip_line_items = _is_line_item_row(line_text)
         for rule in rules:
             if skip_amounts and rule.entity_type == "amount":
                 continue
             if skip_emails and rule.entity_type == "email":
                 continue
             if skip_tax_ids and rule.entity_type == "tax_id":
+                continue
+            if skip_line_items and rule.entity_type in {"amount", "date"}:
                 continue
             for match in rule.pattern.finditer(line_text):
                 if "value" not in rule.pattern.groupindex:
