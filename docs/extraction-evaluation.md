@@ -1,7 +1,7 @@
 # Extraction evaluation contract
 
-**Date:** 2026-12-29  
-**Status:** Contract defined; controlled synthetic seed plus OCR-path, rotated, multi-line, negative, and split fixtures tested; local-document runner added and one real public Form-6 sample measured; human seeded-error study complete on one synthetic invoice (2026-12-29, detection rate 1.0, 653 s); real invoice/report gold documents remain open  
+**Date:** 2027-01-02  
+**Status:** Contract defined; controlled synthetic seed plus OCR-path, rotated, multi-line, negative, and split fixtures tested; local-document runner added; real public Form-6 sample plus Factur-X, AWS, Netpresse, and German ZUGFeRD invoice probes measured; human seeded-error study complete on one synthetic invoice (2026-12-29, detection rate 1.0, 653 s); real report gold documents remain open  
 **Task:** `FFL-EXT-007`  
 **Related:** [exploration record](exploration/2026-12-28-document-understanding-ner-and-extraction.md), [data-flow contract](extraction-dataflow.md), [open-items](open-items.md)
 
@@ -156,9 +156,11 @@ report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-
 | Native text | 16 | 18 | 16 | 2 | 0 | 0.8889 | 1.0 | 0.9412 |
 | Rendered OCR (Tesseract, 150 dpi, `--psm 6`) | 16 | 15 | 10 | 5 | 6 | 0.6667 | 0.625 | 0.6452 |
 | Rendered OCR (300 dpi, `--psm 11`) | 16 | 18 | 15 | 3 | 1 | 0.8333 | 0.9375 | 0.8824 |
+| Rendered OCR (300 dpi, `--psm 4`) | 16 | 19 | 16 | 3 | 0 | 0.8421 | 1.0 | 0.9143 |
 
 Native bbox validity was 1.0, grounding 0.875 (14 of 16). OCR word accuracy
-was 0.399 at 150 dpi and 0.9068 at 300 dpi. Earlier runs: after the email context
+was 0.399 at 150 dpi, 0.9068 at 300 dpi `--psm 11`, and 0.8889 at 300 dpi
+`--psm 4`. Earlier runs: after the email context
 skip, native 23 predicted / 16 TP / 7 FP / 0 FN (precision 0.6957,
 recall 1.0), OCR 18 predicted / 10 TP / 8 FP / 6 FN (precision 0.5556,
 recall 0.625); after the last false-positive fixes and the OCR fallback,
@@ -208,8 +210,8 @@ Findings from this probe:
   The rule now accepts `facture` and the `n°`/`nº` number marker, so the label
   and value match on one visual line and the gold number is extracted
   (`invoice_number` 1 of 1; native recall 0.8125). The `N° DE FACTURE
-  ASSOCIÉE` line is not matched as this invoice's number. The OCR pass still
-  misses this number.
+  ASSOCIÉE` line is not matched as this invoice's number. At 300 dpi OCR
+  recovers the invoice number; the 150 dpi `--psm 6` pass still misses it.
 - Phone and purchase-order reference (fixed 2026-12-31): one phone sat in a
   contact line without a direct label anchor, and the purchase order used the
   French label `N° BON DE COMMANDE :`. A national phone rule (0X XX XX XX XX)
@@ -223,8 +225,8 @@ Findings from this probe:
   label. The value is emitted as `amount` with method
   `rule.amount.column_total` and label `TOTAL TVA`; because no currency is
   printed on the value, its normalized value is a plain decimal number. Native
-  recall is now 1.0 with 0 misses (3 of 3 amounts). The OCR pass still misses
-  this value.
+  recall is now 1.0 with 0 misses (3 of 3 amounts). The 300 dpi OCR passes
+  recover this value; the 150 dpi `--psm 6` pass still misses it.
 - Duplicate date and amount suggestions (fixed 2026-12-31): the rule lane now
   keeps one suggestion per distinct normalized date or amount value per page
   (first occurrence in reading order). Dates drop from 10 to 5 suggestions
@@ -336,8 +338,9 @@ words and a small render/PSM comparison found these main causes:
   letters are confused (`0` as `z` or `O`, `8` as `B`), so the invoice-number
   value and other values do not match.
 - Invoice label marker: the `N°` marker after `FACTURE` is read as `NGS`, so
-  the invoice-number label rule cannot anchor on that line. At 300 dpi the
-  number is found as a token, but the leading letter is still lost.
+  the invoice-number label rule cannot anchor on that line. At 300 dpi both
+  PSM settings read the line as `FACTURE N° : F20260023`, so the label and
+  number match.
 - Column layout is flattened: `--psm 6` merges columns into long lines. The
   `TOTAL TVA` header and the bare tax-total value lose their column
   alignment, so `rule.amount.column_total` cannot anchor. The same merge puts
@@ -345,16 +348,27 @@ words and a small render/PSM comparison found these main causes:
 - Currency token separation: the net total appears on a line without its
   `EUR` token, and the amount rule needs a currency token for a bare amount.
   Rendering at 300 dpi raises word accuracy to 0.765 (`--psm 6`), 0.889
-  (`--psm 4`), or 0.907 (`--psm 11`) and recovers an invoice-number token,
-  but the two missed amounts stay missed.
+  (`--psm 4`), or 0.907 (`--psm 11`).
 
-Focused follow-up (FFL-EXT-010, not implemented): measure the OCR path at
-300 dpi with `--psm 11` (or `--psm 4`) in the probe report; add narrow
-OCR-path fallbacks for (a) a bare comma/dot number near a total label such
-as `TOTAL HT` or `NET A PAYER` when the currency token is on another line,
-and (b) a tax-total value when the `TOTAL TVA` header words are present but
-misaligned; add a focused test for each fallback. Do not add general digit
-repair.
+**300 dpi probe comparison (2027-01-01):** the Factur-X sample was scored at
+300 dpi with `--psm 11` and with `--psm 4` (aggregate report
+`artifacts/extraction-local-probe/2027-01-01-facturx-invoice-psm4-eval.json`
+for `--psm 4`; the existing 2026-12-30 report holds `--psm 11`).
+
+| Setting | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 | Word accuracy |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 300 dpi, `--psm 11` | 16 | 18 | 15 | 3 | 1 | 0.8333 | 0.9375 | 0.8824 | 0.9068 |
+| 300 dpi, `--psm 4` | 16 | 19 | 16 | 3 | 0 | 0.8421 | 1.0 | 0.9143 | 0.8889 |
+
+Both settings recover the invoice number (`F20260023`) and all 3 gold amounts
+(`100,00 EUR` by `rule.amount.v1`, `4,90` by `rule.amount.column_total`, and
+`104,90` by `rule.amount.ocr_total` at `--psm 11` or `104,90 EUR` by
+`rule.amount.v1` at `--psm 4`). `--psm 4` also recovers the date `02/03/2026`
+that `--psm 11` misses. Both settings keep the same 3 false positives: 2
+`siret` values and 1 extra `amount` (`0,00` from `0,00%` through
+`rule.amount.ocr_total`). No new fallback is added: the data shows no missed
+invoice number or gold amount, and the 150 dpi `--psm 6` digits are unsafe
+(for example it reads `FACTURE NGS Fz0260023`), so digit repair is not used.
 
 **Third real public invoice probe (2026-12-31):** `NetpresseInvoice.pdf`
 (1-page French invoice from the public `invoice-x/invoice2data` test
@@ -461,6 +475,44 @@ Findings from this probe:
   positives (review burden). Together with the first probe this is one
   French-locale and one US-locale invoice, not a general accuracy claim.
 
+**Second real public invoice family, German ZUGFeRD (2027-01-02):**
+`01-standardrechnung-zugferd.pdf` (1-page German public ZUGFeRD sample
+invoice from the CC0 `normapi-com/xrechnung-zugferd-examples` set, SHA-256
+prefix `7c3e48fd0af8`, family `invoice-de`, split `held_out`; names, numbers,
+and accounts are invented) was scored against a hand-written local gold
+manifest of 13 key fields: invoice number, 3 dates, 5 amounts, VAT ID, email,
+phone, and buyer reference. The raw PDF and gold manifest stayed in a local
+temporary directory and were deleted after the runs; only the two aggregate
+reports are tracked
+(`artifacts/extraction-local-probe/2027-01-02-zugferd-de-invoice-eval.json`
+for 300 dpi `--psm 11` and
+`artifacts/extraction-local-probe/2027-01-02-zugferd-de-invoice-psm4-eval.json`
+for 300 dpi `--psm 4`).
+
+| Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native text | 13 | 6 | 5 | 1 | 8 | 0.8333 | 0.3846 | 0.5263 |
+| Rendered OCR (300 dpi, `--psm 11`) | 13 | 6 | 5 | 1 | 8 | 0.8333 | 0.3846 | 0.5263 |
+| Rendered OCR (300 dpi, `--psm 4`) | 13 | 6 | 5 | 1 | 8 | 0.8333 | 0.3846 | 0.5263 |
+
+Native grounding was 1.0 (5 of 5); OCR word accuracy was 0.8776 at `--psm 11`
+and 0.8912 at `--psm 4`. Findings:
+
+- Matched on every path: the 3 dot-separated dates (`01.10.2026`,
+  `28.09.2026`, `31.10.2026`), the email, and the international phone. This
+  shows that German `DD.MM.YYYY` dates work.
+- Missed on every path: the invoice number (`Rechnungsnummer` label not
+  recognized), 5 amounts (dot-thousands with a comma decimal such as
+  `2.280,00`, `2.940,00`, `558,60`, and `3.498,60`; bare amounts also have no
+  currency token), the VAT ID (`USt-IdNr.:` label not recognized; `tax_id` 0 of
+  1), and the buyer reference (`Käuferreferenz` label not recognized;
+  `reference_id` 0 of 1). The `Gesamtbetrag EUR 3.498,60` line produces the
+  one false positive: a partial `EUR 3` amount.
+- OCR matches the native counts at both settings. The German-locale rules are
+  left open for a focused follow-up; this probe task only records the family.
+- Limits: one document and one reviewer's key-field gold list. The sample has
+  an embedded XRechnung attachment; the direct evaluation lane reads it as is.
+
 ### Seeded-error study protocol (`FFL-EXT-009`)
 
 A human reviewer needs the synthetic invoice/report flow. Seed or select one
@@ -560,7 +612,17 @@ complete (see above); real-document review burden remains unmeasured.
   currencies are tested by
   `test_ocr_bare_total_skips_currency_on_multi_currency_page` and
   `test_page_currency_ignores_mixed_and_attached_currencies`). The
-  Factur-X high-resolution OCR pass is 15 of 16 TP with 1 date miss. Real OCR
+  Factur-X 300 dpi OCR is 15 of 16 TP with 1 date miss at `--psm 11` and
+  16 of 16 TP at `--psm 4`; the data shows no missed invoice number or gold
+  amount, so no new fallback is added (2027-01-01; report
+  `artifacts/extraction-local-probe/2027-01-01-facturx-invoice-psm4-eval.json`).
+  A second real public invoice family, German ZUGFeRD (`invoice-de`), was
+  added with its own local gold manifest and both 300 dpi probes (2027-01-02):
+  native, `--psm 11`, and `--psm 4` each give 6 predicted / 5 TP / 1 FP / 8 FN
+  (precision 0.8333, recall 0.3846, F1 0.5263); reports
+  `artifacts/extraction-local-probe/2027-01-02-zugferd-de-invoice-eval.json`
+  and `2027-01-02-zugferd-de-invoice-psm4-eval.json`. German label and
+  dot-thousands amount rules remain open. Real OCR
   quality on scanned invoice/report documents remains unmeasured; the
   Netpresse probe's French `dossier` reference label and repeated
   `invoice_number` footer line are fixed (2027-01-01; focused tests
