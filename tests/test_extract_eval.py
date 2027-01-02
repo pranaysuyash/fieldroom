@@ -217,10 +217,11 @@ def test_local_document_evaluation_reports_high_res_ocr_settings(tmp_path, monke
     report = evaluate_local_document(path, family="invoice", split="held_out", gold=[])
 
     assert report["native"]["predicted_count"] == 0
-    assert report["ocr"]["settings"] == {"dpi": 150, "psm": 6}
-    assert report["ocr_high_res"]["settings"] == {"dpi": 300, "psm": 11}
+    assert report["ocr"]["settings"] == {"dpi": 300, "psm": 4}
+    assert report["ocr_high_res"]["settings"] == {"dpi": 300, "psm": 4}
     assert report["ocr"]["predicted_count"] == 1
     assert report["ocr_high_res"]["predicted_count"] == 1
+    assert report["ocr_high_res"] == report["ocr"]
 
 
 def test_negative_vendor_and_locale_fixture_has_no_false_positives(tmp_path):

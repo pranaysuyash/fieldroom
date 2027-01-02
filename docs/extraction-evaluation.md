@@ -154,13 +154,14 @@ report is tracked (`artifacts/extraction-local-probe/2026-12-30-facturx-invoice-
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Native text | 16 | 18 | 16 | 2 | 0 | 0.8889 | 1.0 | 0.9412 |
-| Rendered OCR (Tesseract, 150 dpi, `--psm 6`) | 16 | 15 | 10 | 5 | 6 | 0.6667 | 0.625 | 0.6452 |
-| Rendered OCR (300 dpi, `--psm 11`) | 16 | 18 | 15 | 3 | 1 | 0.8333 | 0.9375 | 0.8824 |
-| Rendered OCR (300 dpi, `--psm 4`) | 16 | 19 | 16 | 3 | 0 | 0.8421 | 1.0 | 0.9143 |
+| Rendered OCR (default, 300 dpi, `--psm 4`) | 16 | 19 | 16 | 3 | 0 | 0.8421 | 1.0 | 0.9143 |
 
 Native bbox validity was 1.0, grounding 0.875 (14 of 16). OCR word accuracy
-was 0.399 at 150 dpi, 0.9068 at 300 dpi `--psm 11`, and 0.8889 at 300 dpi
-`--psm 4`. Earlier runs: after the email context
+is 0.8889 at the default 300 dpi `--psm 4`. Earlier OCR settings were
+superseded: 150 dpi `--psm 6` gave 15 predicted / 10 TP / 5 FP / 6 FN
+(precision 0.6667, recall 0.625, F1 0.6452, word accuracy 0.399) and 300 dpi
+`--psm 11` gave 18 predicted / 15 TP / 3 FP / 1 FN (precision 0.8333, recall
+0.9375, F1 0.8824, word accuracy 0.9068). Earlier runs: after the email context
 skip, native 23 predicted / 16 TP / 7 FP / 0 FN (precision 0.6957,
 recall 1.0), OCR 18 predicted / 10 TP / 8 FP / 6 FN (precision 0.5556,
 recall 0.625); after the last false-positive fixes and the OCR fallback,
@@ -209,9 +210,10 @@ Findings from this probe:
   separate text blocks, and the invoice-number rule knew only English labels.
   The rule now accepts `facture` and the `n°`/`nº` number marker, so the label
   and value match on one visual line and the gold number is extracted
-  (`invoice_number` 1 of 1; native recall 0.8125). The `N° DE FACTURE
-  ASSOCIÉE` line is not matched as this invoice's number. At 300 dpi OCR
-  recovers the invoice number; the 150 dpi `--psm 6` pass still misses it.
+  (  `invoice_number` 1 of 1; native recall 0.8125). The `N° DE FACTURE
+  ASSOCIÉE` line is not matched as this invoice's number. The default 300 dpi
+  `--psm 4` OCR recovers the invoice number; the old 150 dpi `--psm 6` pass
+  missed it.
 - Phone and purchase-order reference (fixed 2026-12-31): one phone sat in a
   contact line without a direct label anchor, and the purchase order used the
   French label `N° BON DE COMMANDE :`. A national phone rule (0X XX XX XX XX)
@@ -225,8 +227,8 @@ Findings from this probe:
   label. The value is emitted as `amount` with method
   `rule.amount.column_total` and label `TOTAL TVA`; because no currency is
   printed on the value, its normalized value is a plain decimal number. Native
-  recall is now 1.0 with 0 misses (3 of 3 amounts). The 300 dpi OCR passes
-  recover this value; the 150 dpi `--psm 6` pass still misses it.
+  recall is now 1.0 with 0 misses (3 of 3 amounts). The default 300 dpi
+  `--psm 4` OCR recovers this value; the old 150 dpi `--psm 6` pass missed it.
 - Duplicate date and amount suggestions (fixed 2026-12-31): the rule lane now
   keeps one suggestion per distinct normalized date or amount value per page
   (first occurrence in reading order). Dates drop from 10 to 5 suggestions
@@ -315,19 +317,25 @@ Findings from this probe:
   that contains `au capital`. This removes the last native amount false
   positive (`amount` 3 predicted / 3 TP / 0 FP). Focused test:
   `test_amounts_in_share_capital_line_are_skipped`.
-- OCR high-resolution measurement and total fallback (added 2026-12-31): the
-  local probe now also reports an `ocr_high_res` section at 300 dpi with
-  `--psm 11`, and the CLI accepts `--ocr-dpi` and `--ocr-psm`. At 300 dpi
-  `--psm 11` OCR recovers the invoice number and both previously missed
-  totals (18 predicted / 15 TP / 3 FP / 1 FN, precision 0.8333, recall
-  0.9375, F1 0.8824). A narrow OCR-only fallback (`rule.amount.ocr_total`)
-  reads a bare decimal total under a `TOTAL HT` or `NET A PAYER` header when
-  the page carries one currency code (including symbols attached to numbers),
-  and adds that currency; mixed-currency pages get no inferred currency. It
-  was needed for the 100,00 total. The 150 dpi `--psm 6` pass is 15 predicted / 10 TP /
-  5 FP / 6 FN (precision 0.6667, recall 0.625). One date is still missed at
-  300 dpi, and 2 `siret` plus 1 `amount` suggestions remain extra. Focused
-  test: `test_ocr_bare_total_under_total_header_uses_page_currency`.
+- OCR high-resolution measurement, default OCR change, and total fallback
+  (added 2026-12-31; default changed 2027-01-02): the local probe reports an
+  `ocr_high_res` section, and the CLI accepts `--ocr-dpi` and `--ocr-psm`.
+  Default OCR is now 300 dpi `--psm 4` in the extractor, evaluator, and CLI;
+  `ocr_high_res` reuses that pass. The Factur-X default OCR pass is 19
+  predicted / 16 TP / 3 FP / 0 FN (precision 0.8421, recall 1.0, F1 0.9143,
+  word accuracy 0.8889): it recovers the remaining date `02/03/2026` and all
+  previously missed default fields without digit repair. The old 150 dpi
+  `--psm 6` pass misread digits (`FACTURE NGS Fz0260023`, `200,00 EUR`,
+  `300,00 EUR`, `seler@sllec.com`, `FRO5`) and dropped the tax total; the old
+  300 dpi `--psm 11` pass dropped the due-date line entirely. A narrow
+  OCR-only fallback (`rule.amount.ocr_total`) reads a bare decimal total under
+  a `TOTAL HT` or `NET A PAYER` header when the page carries one currency code
+  (including symbols attached to numbers), and adds that currency;
+  mixed-currency pages get no inferred currency. It is needed for the 100,00
+  total. Two `siret` plus 1 `amount` (`0,00` from `0,00%`) suggestions remain
+  extra. Focused tests: `test_ocr_bare_total_under_total_header_uses_page_currency`,
+  `test_default_ocr_uses_300_dpi_and_psm4`, and the updated
+  `test_local_document_evaluation_reports_high_res_ocr_settings`.
 - The sample carries 2 embedded attachments (the Factur-X XML and a delivery
   note PDF), so the web upload lane would quarantine it as `embedded-files` by
   policy; the evaluation CLI reads it directly and does not use that lane.
@@ -358,33 +366,32 @@ words and a small render/PSM comparison found these main causes:
   Rendering at 300 dpi raises word accuracy to 0.765 (`--psm 6`), 0.889
   (`--psm 4`), or 0.907 (`--psm 11`).
 
-**300 dpi probe comparison (2027-01-01):** the Factur-X sample was scored at
-300 dpi with `--psm 11` and with `--psm 4` (aggregate report
-`artifacts/extraction-local-probe/2027-01-01-facturx-invoice-psm4-eval.json`
-for `--psm 4`; the existing 2026-12-30 report holds `--psm 11`).
+**300 dpi probe comparison and default OCR change (2027-01-01, updated
+2027-01-02):** the Factur-X sample was scored at 300 dpi with `--psm 11` and
+with `--psm 4`. The default OCR pass is now 300 dpi `--psm 4`; both tracked
+Factur-X reports hold the default and high-res pass (19 predicted / 16 TP /
+3 FP / 0 FN, precision 0.8421, recall 1.0, F1 0.9143, word accuracy 0.8889).
 
 | Setting | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 | Word accuracy |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 300 dpi, `--psm 11` | 16 | 18 | 15 | 3 | 1 | 0.8333 | 0.9375 | 0.8824 | 0.9068 |
-| 300 dpi, `--psm 4` | 16 | 19 | 16 | 3 | 0 | 0.8421 | 1.0 | 0.9143 | 0.8889 |
+| 300 dpi, `--psm 11` (earlier) | 16 | 18 | 15 | 3 | 1 | 0.8333 | 0.9375 | 0.8824 | 0.9068 |
+| 300 dpi, `--psm 4` (default) | 16 | 19 | 16 | 3 | 0 | 0.8421 | 1.0 | 0.9143 | 0.8889 |
 
-Both settings recover the invoice number (`F20260023`) and all 3 gold amounts
+`--psm 4` recovers the invoice number (`F20260023`), all 3 gold amounts
 (`100,00 EUR` by `rule.amount.v1`, `4,90` by `rule.amount.column_total`, and
-`104,90` by `rule.amount.ocr_total` at `--psm 11` or `104,90 EUR` by
-`rule.amount.v1` at `--psm 4`). `--psm 4` also recovers the date `02/03/2026`
-that `--psm 11` misses. Both settings keep the same 3 false positives: 2
-`siret` values and 1 extra `amount` (`0,00` from `0,00%` through
-`rule.amount.ocr_total`). No fallback is needed for a missed invoice number
-or gold amount at 300 dpi, and the 150 dpi `--psm 6` digits are unsafe (for
-example it reads `FACTURE NGS Fz0260023`), so digit repair is not used. A
-narrow OCR-only tax-total fallback (`rule.amount.ocr_tax_total`, added
-2027-01-02) handles a `TOTAL TVA`/`VAT`/`TAX`/`GST` header when column
+`104,90 EUR` by `rule.amount.v1`), and the date `02/03/2026` that `--psm 11`
+drops because its OCR pass omits the due-date line. Both settings keep the
+same 3 false positives: 2 `siret` values and 1 extra `amount` (`0,00` from
+`0,00%` through `rule.amount.ocr_total`). No digit repair is used: the old
+150 dpi `--psm 6` digits are unsafe (for example it reads `FACTURE NGS
+Fz0260023`). A narrow OCR-only tax-total fallback (`rule.amount.ocr_tax_total`,
+added 2027-01-02) handles a `TOTAL TVA`/`VAT`/`TAX`/`GST` header when column
 alignment fails: it fires only when no column-total candidate exists, with
 exactly one tax-total header, and picks the nearest bare decimal within 60
 points below the header column; it adds no currency. Focused test:
-`test_ocr_misaligned_tax_total_under_header_falls_back`. Both Factur-X 300
-dpi probes still match the tax total with `rule.amount.column_total`, and
-the Factur-X, AWS, and Netpresse probe reruns kept their counts.
+`test_ocr_misaligned_tax_total_under_header_falls_back`. Factur-X still
+matches the tax total with `rule.amount.column_total`; the AWS, Netpresse,
+and German ZUGFeRD probe reruns kept their counts under the new default.
 
 **Third real public invoice probe (2026-12-31):** `NetpresseInvoice.pdf`
 (1-page French invoice from the public `invoice-x/invoice2data` test
@@ -399,20 +406,21 @@ aggregate report is tracked
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Native text | 9 | 9 | 9 | 0 | 0 | 1.0 | 1.0 | 1.0 |
-| Rendered OCR (150 dpi, `--psm 6`) | 9 | 9 | 8 | 1 | 1 | 0.8889 | 0.8889 | 0.8889 |
-| Rendered OCR (300 dpi, `--psm 11`) | 9 | 9 | 9 | 0 | 0 | 1.0 | 1.0 | 1.0 |
+| Rendered OCR (default, 300 dpi, `--psm 4`) | 9 | 9 | 9 | 0 | 0 | 1.0 | 1.0 | 1.0 |
 
-Native grounding was 1.0 (9 of 9); OCR word accuracy was 0.9433 at 150 dpi
-and 0.8138 at 300 dpi. Earlier run on 2026-12-31 (before the dossier rule and
+Native grounding was 1.0 (9 of 9); OCR word accuracy is 0.8785 at the default
+300 dpi `--psm 4` (earlier 0.9433 at 150 dpi and 0.8138 at 300 dpi `--psm 11`).
+Earlier run on 2026-12-31 (before the dossier rule and
 `invoice_number` dedupe): native 16 predicted / 8 TP / 8 FP / 1 FN (precision
 0.5, recall 0.8889), default OCR 15 predicted / 7 TP / 8 FP / 2 FN, high-res
 OCR 14 predicted / 8 TP / 6 FP / 1 FN. A rerun on 2027-01-02 after the
 line-item and phone false-positive reductions gives native 9 predicted / 9 TP
-/ 0 FP / 0 FN (precision 1.0, recall 1.0, F1 1.0), 150 dpi OCR 9 predicted /
-8 TP / 1 FP / 1 FN (precision 0.8889, recall 0.8889, F1 0.8889; the one
-miss and one false positive are the seller email), and 300 dpi OCR 9
-predicted / 9 TP / 0 FP / 0 FN (precision 1.0, recall 1.0, F1 1.0). The
-Factur-X and AWS probes kept their counts. Findings:
+/ 0 FP / 0 FN (precision 1.0, recall 1.0, F1 1.0) and default 300 dpi
+`--psm 4` OCR 9 predicted / 9 TP / 0 FP / 0 FN (precision 1.0, recall 1.0,
+F1 1.0). The old 150 dpi `--psm 6` OCR pass was 9 predicted / 8 TP / 1 FP /
+1 FN (precision 0.8889, recall 0.8889, F1 0.8889; the one miss and one false
+positive were the seller email). The Factur-X and AWS probes kept their
+counts. Findings:
 
 - The three totals, the invoice date, the seller email, the seller phone, the
   SIRET, and the `Numéro de dossier` reference matched on the native path.
@@ -421,8 +429,8 @@ Factur-X and AWS probes kept their counts. Findings:
   false positives.
 - French dossier reference (fixed 2027-01-01): the `Numéro de dossier` label
   is now a focused `reference_id` rule (`rule.identifier.reference_id`), so
-  the dossier number matches (`reference_id` 1 of 1). The 300 dpi `--psm 11`
-  OCR pass recovers it too; the 150 dpi `--psm 6` pass still misses it.
+  the   dossier number matches (`reference_id` 1 of 1). The default OCR pass
+  recovers it too; the old 150 dpi `--psm 6` pass missed it.
   Focused test: `test_french_dossier_number_is_extracted_as_reference_id`.
 - Repeated invoice number (fixed 2027-01-01): `invoice_number` is now in the
   per-page value dedupe set, so the footer repeat is dropped. This removes 1
@@ -439,8 +447,9 @@ Factur-X and AWS probes kept their counts. Findings:
   suggestion. Focused tests:
   `test_line_item_rows_skip_unit_prices_and_line_date`,
   `test_repeated_phone_numbers_are_suggested_once_per_page`. This removes
-  all 7 native false positives and all 5 in 300 dpi OCR; the 150 dpi OCR
-  pass keeps only one email false positive and one email miss from OCR text.
+  all 7 native false positives and all 5 in 300 dpi OCR; the default 300 dpi
+  `--psm 4` OCR pass now has 0 false positives, and the old 150 dpi OCR pass
+  kept only one email error from OCR text.
 - Limits: one more French invoice layout, one reviewer's key-field gold
   list. It shows that totals, dates, comma decimals, footer skips, and the
   French dossier label generalize; line-item rows no longer add amount or
@@ -461,8 +470,10 @@ is tracked (`artifacts/extraction-local-probe/2026-12-30-aws-invoice-eval.json`)
 | Native text | 10 | 9 | 8 | 1 | 2 | 0.8889 | 0.8 | 0.8421 |
 | Rendered OCR (Tesseract) | 10 | 9 | 8 | 1 | 2 | 0.8889 | 0.8 | 0.8421 |
 
-Native bbox validity was 1.0, grounding 1.0 (8 of 8); OCR word accuracy was
-0.7147. A rerun on 2026-12-31 with the current rules (duplicate date/amount
+Native bbox validity was 1.0, grounding 1.0 (8 of 8); OCR word accuracy is
+0.6656 at the default 300 dpi `--psm 4` (earlier 0.7147 at 150 dpi). A rerun
+on 2027-01-02 under the new default OCR setting kept the same counts and
+metrics. A rerun on 2026-12-31 with the current rules (duplicate date/amount
 merging and the column-total rule) gave the same counts and metrics for both
 paths; only latency changed in the refreshed artifact. A second rerun on
 2026-12-31 (space thousands separator rule) kept the same counts and
@@ -518,18 +529,16 @@ phone, and buyer reference. The raw PDF and gold manifest stayed in a local
 temporary directory and were deleted after the runs; only the two aggregate
 reports are tracked
 (`artifacts/extraction-local-probe/2027-01-02-zugferd-de-invoice-eval.json`
-for 300 dpi `--psm 11` and
-`artifacts/extraction-local-probe/2027-01-02-zugferd-de-invoice-psm4-eval.json`
-for 300 dpi `--psm 4`).
+and `artifacts/extraction-local-probe/2027-01-02-zugferd-de-invoice-psm4-eval.json`);
+both now hold the default 300 dpi `--psm 4` pass.
 
 | Path | Expected | Predicted | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Native text | 13 | 6 | 5 | 1 | 8 | 0.8333 | 0.3846 | 0.5263 |
-| Rendered OCR (300 dpi, `--psm 11`) | 13 | 6 | 5 | 1 | 8 | 0.8333 | 0.3846 | 0.5263 |
-| Rendered OCR (300 dpi, `--psm 4`) | 13 | 6 | 5 | 1 | 8 | 0.8333 | 0.3846 | 0.5263 |
+| Rendered OCR (default, 300 dpi, `--psm 4`) | 13 | 6 | 5 | 1 | 8 | 0.8333 | 0.3846 | 0.5263 |
 
-Native grounding was 1.0 (5 of 5); OCR word accuracy was 0.8776 at `--psm 11`
-and 0.8912 at `--psm 4`. Findings:
+Native grounding was 1.0 (5 of 5); OCR word accuracy is 0.8912 at 300 dpi
+`--psm 4` (0.8776 at `--psm 11`). Findings:
 
 - Matched on every path: the 3 dot-separated dates (`01.10.2026`,
   `28.09.2026`, `31.10.2026`), the email, and the international phone. This
@@ -641,26 +650,31 @@ complete (see above); real-document review burden remains unmeasured.
   focused test `test_amounts_in_deee_and_flat_penalty_context_are_skipped`).
   Email rules skip lines with `(EM)` or a web address (2026-12-31; focused
   test   `test_emails_in_electronic_address_and_website_footer_lines_are_skipped`).
-  The local probe now reports a 300 dpi `--psm 11` OCR comparison
-  (`ocr_high_res`) and the CLI accepts `--ocr-dpi`/`--ocr-psm`; a narrow
-  OCR-only total fallback recovers a bare total under a `TOTAL HT` or
-  `NET A PAYER` header with the single page currency (2026-12-31; focused
-  test `test_ocr_bare_total_under_total_header_uses_page_currency`; mixed
+  The local probe reports an `ocr_high_res` comparison, and the CLI accepts
+  `--ocr-dpi`/`--ocr-psm`; a narrow OCR-only total fallback recovers a bare
+  total under a `TOTAL HT` or `NET A PAYER` header with the single page
+  currency (2026-12-31; focused test
+  `test_ocr_bare_total_under_total_header_uses_page_currency`; mixed
   currencies are tested by
   `test_ocr_bare_total_skips_currency_on_multi_currency_page` and
-  `test_page_currency_ignores_mixed_and_attached_currencies`). The
-  Factur-X 300 dpi OCR is 15 of 16 TP with 1 date miss at `--psm 11` and
-  16 of 16 TP at `--psm 4`; the data shows no missed invoice number or gold
-  amount (2027-01-01; report
-  `artifacts/extraction-local-probe/2027-01-01-facturx-invoice-psm4-eval.json`).
-  A narrow OCR-only `TOTAL TVA`-header fallback for a misaligned bare tax-total
-  decimal was added on 2027-01-02 (`rule.amount.ocr_tax_total`; focused test
-  `test_ocr_misaligned_tax_total_under_header_falls_back`); the three probes
-  reran with unchanged counts.
+  `test_page_currency_ignores_mixed_and_attached_currencies`). Default OCR
+  settings are now 300 dpi `--psm 4` in the extractor, evaluator, and CLI
+  (2027-01-02; focused tests `test_default_ocr_uses_300_dpi_and_psm4` and
+  updated `test_local_document_evaluation_reports_high_res_ocr_settings`):
+  the Factur-X default/high-res OCR pass is 19 predicted / 16 TP / 3 FP /
+  0 FN (precision 0.8421, recall 1.0, F1 0.9143, word accuracy 0.8889),
+  recovering all 16 gold fields including the date `02/03/2026` without
+  digit repair. The old 150 dpi `--psm 6` pass (15 / 10 / 5 / 6) and 300 dpi
+  `--psm 11` pass (18 / 15 / 3 / 1) were superseded; reports
+  `artifacts/extraction-local-probe/2026-12-30-facturx-invoice-eval.json` and
+  `2027-01-01-facturx-invoice-psm4-eval.json`. A narrow OCR-only `TOTAL TVA`
+  header fallback for a misaligned bare tax-total decimal was added on
+  2027-01-02 (`rule.amount.ocr_tax_total`; focused test
+  `test_ocr_misaligned_tax_total_under_header_falls_back`).
   A second real public invoice family, German ZUGFeRD (`invoice-de`), was
-  added with its own local gold manifest and both 300 dpi probes (2027-01-02):
-  native, `--psm 11`, and `--psm 4` each give 6 predicted / 5 TP / 1 FP / 8 FN
-  (precision 0.8333, recall 0.3846, F1 0.5263); reports
+  added with its own local gold manifest and the 300 dpi probes (2027-01-02):
+  native and default 300 dpi `--psm 4` each give 6 predicted / 5 TP / 1 FP /
+  8 FN (precision 0.8333, recall 0.3846, F1 0.5263); reports
   `artifacts/extraction-local-probe/2027-01-02-zugferd-de-invoice-eval.json`
   and `2027-01-02-zugferd-de-invoice-psm4-eval.json`. German label and
   dot-thousands amount rules remain open. Real OCR
@@ -674,10 +688,9 @@ complete (see above); real-document review burden remains unmeasured.
   `test_line_item_rows_skip_unit_prices_and_line_date`,
   `test_repeated_phone_numbers_are_suggested_once_per_page`), and the
   Netpresse probe rerun scores native 9 predicted / 9 TP / 0 FP / 0 FN
-  (precision 1.0, recall 1.0, F1 1.0), 150 dpi OCR 9 predicted / 8 TP /
-  1 FP / 1 FN (precision 0.8889, recall 0.8889, F1 0.8889), 300 dpi OCR 9
-  predicted / 9 TP / 0 FP / 0 FN (precision 1.0, recall 1.0, F1 1.0);
-  Factur-X and AWS counts are unchanged;
+  (precision 1.0, recall 1.0, F1 1.0) and default 300 dpi OCR 9 predicted /
+  9 TP / 0 FP / 0 FN (precision 1.0, recall 1.0, F1 1.0; the old 150 dpi
+  pass was 9 / 8 / 1 / 1); Factur-X and AWS counts are unchanged;
   `not_found`/ambiguity preset states are covered by
   `tests/test_extraction_presets.py`, not yet by an aggregate gold metric.
 - Repeated-row grouping (`line_items`, `relation.line_item.v1`) and manual

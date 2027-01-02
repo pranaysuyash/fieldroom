@@ -402,6 +402,32 @@ def test_space_thousands_amounts_are_not_split_into_partial_numbers(tmp_path):
     assert extraction._normalize_kind("amount", "EUR 1 250 000") == "EUR 1250000.00"
 
 
+def test_default_ocr_uses_300_dpi_and_psm4(tmp_path, monkeypatch):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "blank-scan.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.showPage()
+    drawing.save()
+    captured = {}
+
+    def _fake_ocr(path_, page_number, dpi=150, psm=6):
+        captured["dpi"] = dpi
+        captured["psm"] = psm
+        words = [
+            {"text": "Invoice", "x0": 72.0, "top": 90.0, "x1": 110.0, "bottom": 102.0},
+            {"text": "No:", "x0": 114.0, "top": 90.0, "x1": 136.0, "bottom": 102.0},
+            {"text": "INV-77", "x0": 140.0, "top": 90.0, "x1": 190.0, "bottom": 102.0},
+        ]
+        return words, 612.0, 792.0
+
+    monkeypatch.setattr(extraction, "_ocr_page_words", _fake_ocr)
+    report = extract_document(path)
+
+    assert captured == {"dpi": 300, "psm": 4}
+    assert [value.normalized_value for value in _by_type(report.values, "invoice_number")] == ["INV-77"]
+
+
 def test_line_item_rows_skip_unit_prices_and_line_date(tmp_path):
     from reportlab.pdfgen import canvas
 

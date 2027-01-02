@@ -112,7 +112,7 @@
     ],
     "document_source": "native_text",
     "warnings": [],
-    "latency_ms": 92.231,
+    "latency_ms": 158.398,
     "page_statuses": [
       "extracted"
     ]
@@ -223,23 +223,23 @@
     ],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 1853.898,
+    "latency_ms": 1610.916,
     "page_statuses": [
       "extracted"
     ],
     "settings": {
       "dpi": 300,
-      "psm": 11
+      "psm": 4
     },
     "word_accuracy": {
-      "overall_word_accuracy": 0.8776,
+      "overall_word_accuracy": 0.8912,
       "pages": [
         {
           "page": 1,
           "native_tokens": 147,
-          "ocr_tokens": 140,
-          "matched_tokens": 129,
-          "word_accuracy": 0.8776
+          "ocr_tokens": 141,
+          "matched_tokens": 131,
+          "word_accuracy": 0.8912
         }
       ]
     }
@@ -355,23 +355,23 @@
     ],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 1853.898,
+    "latency_ms": 1610.916,
     "page_statuses": [
       "extracted"
     ],
     "settings": {
       "dpi": 300,
-      "psm": 11
+      "psm": 4
     },
     "word_accuracy": {
-      "overall_word_accuracy": 0.8776,
+      "overall_word_accuracy": 0.8912,
       "pages": [
         {
           "page": 1,
           "native_tokens": 147,
-          "ocr_tokens": 140,
-          "matched_tokens": 129,
-          "word_accuracy": 0.8776
+          "ocr_tokens": 141,
+          "matched_tokens": 131,
+          "word_accuracy": 0.8912
         }
       ]
     }

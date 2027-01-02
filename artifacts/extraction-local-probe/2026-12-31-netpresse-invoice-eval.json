@@ -101,7 +101,7 @@
     "missed_types": [],
     "document_source": "native_text",
     "warnings": [],
-    "latency_ms": 166.858,
+    "latency_ms": 237.575,
     "page_statuses": [
       "extracted"
     ]
@@ -113,12 +113,12 @@
     "source_sha256": "c7711ffe4f0c820d2bc3f1d15e0f5075b8cf3e9c831401beaa9cc36760ec11fc",
     "expected_count": 9,
     "predicted_count": 9,
-    "true_positive": 8,
-    "false_positive": 1,
-    "false_negative": 1,
-    "precision": 0.8889,
-    "recall": 0.8889,
-    "f1": 0.8889,
+    "true_positive": 9,
+    "false_positive": 0,
+    "false_negative": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
     "raw_exact_rate": 1.0,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
@@ -149,12 +149,12 @@
       "email": {
         "expected": 1,
         "predicted": 1,
-        "true_positive": 0,
-        "false_positive": 1,
-        "false_negative": 1,
-        "precision": 0.0,
-        "recall": 0.0,
-        "f1": 0.0
+        "true_positive": 1,
+        "false_positive": 0,
+        "false_negative": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
       },
       "invoice_number": {
         "expected": 1,
@@ -197,31 +197,27 @@
         "f1": 1.0
       }
     },
-    "false_positive_types": [
-      "email"
-    ],
-    "missed_types": [
-      "email"
-    ],
+    "false_positive_types": [],
+    "missed_types": [],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 1024.724,
+    "latency_ms": 1966.706,
     "page_statuses": [
       "extracted"
     ],
     "settings": {
-      "dpi": 150,
-      "psm": 6
+      "dpi": 300,
+      "psm": 4
     },
     "word_accuracy": {
-      "overall_word_accuracy": 0.9433,
+      "overall_word_accuracy": 0.8785,
       "pages": [
         {
           "page": 1,
           "native_tokens": 247,
-          "ocr_tokens": 248,
-          "matched_tokens": 233,
-          "word_accuracy": 0.9433
+          "ocr_tokens": 232,
+          "matched_tokens": 217,
+          "word_accuracy": 0.8785
         }
       ]
     }
@@ -326,23 +322,23 @@
     "missed_types": [],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 1573.629,
+    "latency_ms": 1966.706,
     "page_statuses": [
       "extracted"
     ],
     "settings": {
       "dpi": 300,
-      "psm": 11
+      "psm": 4
     },
     "word_accuracy": {
-      "overall_word_accuracy": 0.8138,
+      "overall_word_accuracy": 0.8785,
       "pages": [
         {
           "page": 1,
           "native_tokens": 247,
-          "ocr_tokens": 223,
-          "matched_tokens": 201,
-          "word_accuracy": 0.8138
+          "ocr_tokens": 232,
+          "matched_tokens": 217,
+          "word_accuracy": 0.8785
         }
       ]
     }

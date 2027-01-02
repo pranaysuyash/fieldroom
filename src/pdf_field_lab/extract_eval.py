@@ -19,7 +19,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from .extraction import extract_document
+from .extraction import DEFAULT_OCR_DPI, DEFAULT_OCR_PSM, extract_document
 
 EVALUATION_SCHEMA = "pdf-field-lab.extraction-evaluation.v1"
 
@@ -353,8 +353,8 @@ def evaluate_local_document(
     split: str = "held_out",
     gold: list[dict[str, Any]] | None = None,
     evaluate_ocr: bool = True,
-    ocr_dpi: int = 150,
-    ocr_psm: int = 6,
+    ocr_dpi: int = DEFAULT_OCR_DPI,
+    ocr_psm: int = DEFAULT_OCR_PSM,
 ) -> dict[str, Any]:
     """Evaluate one permitted local document and emit aggregate metrics only.
 
@@ -389,8 +389,9 @@ def evaluate_local_document(
         result["ocr"] = _evaluate_ocr_pass(
             case, path, digest, dpi=ocr_dpi, psm=ocr_psm)
         result["ocr_high_res"] = (
-            result["ocr"] if (ocr_dpi, ocr_psm) == (300, 11)
-            else _evaluate_ocr_pass(case, path, digest, dpi=300, psm=11)
+            result["ocr"] if (ocr_dpi, ocr_psm) == (DEFAULT_OCR_DPI, DEFAULT_OCR_PSM)
+            else _evaluate_ocr_pass(
+                case, path, digest, dpi=DEFAULT_OCR_DPI, psm=DEFAULT_OCR_PSM)
         )
     return result
 

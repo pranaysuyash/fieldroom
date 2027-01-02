@@ -114,7 +114,7 @@
     "missed_types": [],
     "document_source": "native_text",
     "warnings": [],
-    "latency_ms": 226.239,
+    "latency_ms": 399.0,
     "page_statuses": [
       "extracted"
     ]
@@ -228,7 +228,7 @@
     "missed_types": [],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 2079.009,
+    "latency_ms": 2637.401,
     "page_statuses": [
       "extracted"
     ],
@@ -260,14 +260,14 @@
     "split": "held_out",
     "source_sha256": "e340194b514ed7d01dfc7dca60ddc81bbee718756e29830dda227d65fe6de7f0",
     "expected_count": 16,
-    "predicted_count": 18,
-    "true_positive": 15,
+    "predicted_count": 19,
+    "true_positive": 16,
     "false_positive": 3,
-    "false_negative": 1,
-    "precision": 0.8333,
-    "recall": 0.9375,
-    "f1": 0.8824,
-    "raw_exact_rate": 0.9333,
+    "false_negative": 0,
+    "precision": 0.8421,
+    "recall": 1.0,
+    "f1": 0.9143,
+    "raw_exact_rate": 0.875,
     "normalized_exact_rate": 1.0,
     "bbox_valid_rate": 1.0,
     "grounding_rate": 0.0,
@@ -286,13 +286,13 @@
       },
       "date": {
         "expected": 5,
-        "predicted": 4,
-        "true_positive": 4,
+        "predicted": 5,
+        "true_positive": 5,
         "false_positive": 0,
-        "false_negative": 1,
+        "false_negative": 0,
         "precision": 1.0,
-        "recall": 0.8,
-        "f1": 0.8889
+        "recall": 1.0,
+        "f1": 1.0
       },
       "email": {
         "expected": 2,
@@ -360,28 +360,26 @@
       "siret",
       "amount"
     ],
-    "missed_types": [
-      "date"
-    ],
+    "missed_types": [],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 2467.452,
+    "latency_ms": 2637.401,
     "page_statuses": [
       "extracted"
     ],
     "settings": {
       "dpi": 300,
-      "psm": 11
+      "psm": 4
     },
     "word_accuracy": {
-      "overall_word_accuracy": 0.9068,
+      "overall_word_accuracy": 0.8889,
       "pages": [
         {
           "page": 1,
           "native_tokens": 837,
-          "ocr_tokens": 803,
-          "matched_tokens": 759,
-          "word_accuracy": 0.9068
+          "ocr_tokens": 815,
+          "matched_tokens": 744,
+          "word_accuracy": 0.8889
         }
       ]
     }

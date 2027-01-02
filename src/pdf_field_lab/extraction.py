@@ -50,6 +50,9 @@ REVIEW_STATES: tuple[str, ...] = (
 
 MIN_NATIVE_TEXT_CHARS = 40
 MAX_VALUES_PER_PAGE = 200
+# OCR defaults: 300 dpi with a full-page PSM keeps small total and date lines.
+DEFAULT_OCR_DPI = 300
+DEFAULT_OCR_PSM = 4
 # One review suggestion per distinct value per page for these high-repeat types.
 _SINGLE_VALUE_ENTITY_TYPES = frozenset(
     {"date", "amount", "tax_id", "siret", "invoice_number", "phone"}
@@ -1394,8 +1397,8 @@ def extract_document(
     source_sha256: str | None = None,
     warnings_out: list[str] | None = None,
     run_ocr: bool = True,
-    ocr_dpi: int = 150,
-    ocr_psm: int = 6,
+    ocr_dpi: int = DEFAULT_OCR_DPI,
+    ocr_psm: int = DEFAULT_OCR_PSM,
     preset: str | None = None,
     family: str | None = None,
     family_rules: list[dict[str, str]] | None = None,

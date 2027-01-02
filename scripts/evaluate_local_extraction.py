@@ -36,10 +36,10 @@ def main() -> int:
                         help="optional JSON gold manifest with raw/normalized values")
     parser.add_argument("--skip-ocr", action="store_true",
                         help="skip the rendered OCR comparison pass")
-    parser.add_argument("--ocr-dpi", type=int, default=150,
-                        help="render DPI for the main OCR pass (default 150)")
-    parser.add_argument("--ocr-psm", type=int, default=6,
-                        help="Tesseract page segmentation mode for the main OCR pass (default 6)")
+    parser.add_argument("--ocr-dpi", type=int, default=300,
+                        help="render DPI for the main OCR pass (default 300)")
+    parser.add_argument("--ocr-psm", type=int, default=4,
+                        help="Tesseract page segmentation mode for the main OCR pass (default 4)")
     parser.add_argument("--output", type=Path, default=None,
                         help="optional path to write the aggregate JSON report")
     args = parser.parse_args()
