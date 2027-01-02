@@ -1047,6 +1047,93 @@ def _page_currency(words: list[dict[str, Any]]) -> str | None:
     return next(iter(codes)) if len(codes) == 1 else None
 
 
+def _ocr_tax_total_candidates(
+    words: list[dict[str, Any]],
+    *,
+    page_number: int,
+    page_width: float,
+    page_height: float,
+    source: str,
+) -> list[dict[str, Any]]:
+    """OCR-path fallback for a tax total under a misaligned TOTAL TVA header.
+
+    Used only when column alignment found no tax-total value. The page must
+    have exactly one tax-total header, and the value must be a bare decimal on
+    a line just below it and near the header column. No currency is added.
+    """
+    if source != "ocr":
+        return []
+    lines = _word_lines(words)
+    headers: list[tuple[list[dict[str, Any]], str]] = []
+    for header_line in lines:
+        runs = _line_runs(header_line)
+        if not runs:
+            continue
+        header_text = " ".join(str(word["text"]) for word in header_line if str(word["text"]))
+        for match in _TOTAL_TAX_COLUMN.finditer(header_text):
+            columns = [word for word, start, end in runs
+                       if end > match.start() and start < match.end()]
+            if not columns:
+                continue
+            headers.append((columns, " ".join(match.group("label").split())))
+    if len(headers) != 1:
+        return []
+    columns, label = headers[0]
+    col_center = (
+        min(float(word["x0"]) for word in columns)
+        + max(float(word["x1"]) for word in columns)
+    ) / 2.0
+    header_top = min(float(word["top"]) for word in columns)
+    best: tuple[float, str, list[tuple[dict[str, Any], int, int]], re.Match[str]] | None = None
+    for line in lines:
+        line_top = min(float(word["top"]) for word in line)
+        if not 2.0 <= line_top - header_top <= _COLUMN_TOTAL_VERTICAL_WINDOW:
+            continue
+        line_runs = _line_runs(line)
+        line_text = " ".join(str(word["text"]) for word in line if str(word["text"]))
+        for token in _COLUMN_AMOUNT_TOKEN.finditer(line_text):
+            if token.group("currency"):
+                continue
+            raw = token.group(0).strip()
+            if "." not in raw and "," not in raw:
+                continue
+            token_words = [word for word, start, end in line_runs
+                           if end > token.start() and start < token.end()]
+            if not token_words:
+                continue
+            center = (
+                min(float(word["x0"]) for word in token_words)
+                + max(float(word["x1"]) for word in token_words)
+            ) / 2.0
+            distance = abs(center - col_center)
+            if distance > 60.0:
+                continue
+            if best is None or distance < best[0]:
+                best = (distance, raw, line_runs, token)
+    if best is None:
+        return []
+    _, raw, line_runs, token = best
+    normalized = _parse_amount_text(raw)
+    if normalized is None:
+        return []
+    bbox = _span_bbox(
+        line_runs, token.start(), token.end(),
+        page_width=page_width, page_height=page_height)
+    if bbox is None:
+        return []
+    return [{
+        "entity_type": "amount",
+        "raw_text": raw,
+        "normalized_value": normalized,
+        "label": label,
+        "page": page_number,
+        "bbox": bbox,
+        "source": source,
+        "method": "rule.amount.ocr_tax_total",
+        "confidence": 0.8,
+    }]
+
+
 def _ocr_total_candidates(
     words: list[dict[str, Any]],
     *,
@@ -1228,6 +1315,12 @@ def _extract_from_words(
         words, page_number=page_number, page_width=page_width,
         page_height=page_height, source=source,
     ))
+    if not any(candidate["method"] == "rule.amount.column_total"
+               for candidate in column_candidates):
+        column_candidates.extend(_ocr_tax_total_candidates(
+            words, page_number=page_number, page_width=page_width,
+            page_height=page_height, source=source,
+        ))
     for candidate in column_candidates:
         if len(values) >= MAX_VALUES_PER_PAGE:
             break

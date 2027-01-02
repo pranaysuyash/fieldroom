@@ -101,7 +101,7 @@
     "missed_types": [],
     "document_source": "native_text",
     "warnings": [],
-    "latency_ms": 99.892,
+    "latency_ms": 166.858,
     "page_statuses": [
       "extracted"
     ]
@@ -205,7 +205,7 @@
     ],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 685.418,
+    "latency_ms": 1024.724,
     "page_statuses": [
       "extracted"
     ],
@@ -326,7 +326,7 @@
     "missed_types": [],
     "document_source": "ocr",
     "warnings": [],
-    "latency_ms": 1968.245,
+    "latency_ms": 1573.629,
     "page_statuses": [
       "extracted"
     ],

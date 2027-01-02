@@ -374,9 +374,17 @@ Both settings recover the invoice number (`F20260023`) and all 3 gold amounts
 `rule.amount.v1` at `--psm 4`). `--psm 4` also recovers the date `02/03/2026`
 that `--psm 11` misses. Both settings keep the same 3 false positives: 2
 `siret` values and 1 extra `amount` (`0,00` from `0,00%` through
-`rule.amount.ocr_total`). No new fallback is added: the data shows no missed
-invoice number or gold amount, and the 150 dpi `--psm 6` digits are unsafe
-(for example it reads `FACTURE NGS Fz0260023`), so digit repair is not used.
+`rule.amount.ocr_total`). No fallback is needed for a missed invoice number
+or gold amount at 300 dpi, and the 150 dpi `--psm 6` digits are unsafe (for
+example it reads `FACTURE NGS Fz0260023`), so digit repair is not used. A
+narrow OCR-only tax-total fallback (`rule.amount.ocr_tax_total`, added
+2027-01-02) handles a `TOTAL TVA`/`VAT`/`TAX`/`GST` header when column
+alignment fails: it fires only when no column-total candidate exists, with
+exactly one tax-total header, and picks the nearest bare decimal within 60
+points below the header column; it adds no currency. Focused test:
+`test_ocr_misaligned_tax_total_under_header_falls_back`. Both Factur-X 300
+dpi probes still match the tax total with `rule.amount.column_total`, and
+the Factur-X, AWS, and Netpresse probe reruns kept their counts.
 
 **Third real public invoice probe (2026-12-31):** `NetpresseInvoice.pdf`
 (1-page French invoice from the public `invoice-x/invoice2data` test
@@ -643,8 +651,12 @@ complete (see above); real-document review burden remains unmeasured.
   `test_page_currency_ignores_mixed_and_attached_currencies`). The
   Factur-X 300 dpi OCR is 15 of 16 TP with 1 date miss at `--psm 11` and
   16 of 16 TP at `--psm 4`; the data shows no missed invoice number or gold
-  amount, so no new fallback is added (2027-01-01; report
+  amount (2027-01-01; report
   `artifacts/extraction-local-probe/2027-01-01-facturx-invoice-psm4-eval.json`).
+  A narrow OCR-only `TOTAL TVA`-header fallback for a misaligned bare tax-total
+  decimal was added on 2027-01-02 (`rule.amount.ocr_tax_total`; focused test
+  `test_ocr_misaligned_tax_total_under_header_falls_back`); the three probes
+  reran with unchanged counts.
   A second real public invoice family, German ZUGFeRD (`invoice-de`), was
   added with its own local gold manifest and both 300 dpi probes (2027-01-02):
   native, `--psm 11`, and `--psm 4` each give 6 predicted / 5 TP / 1 FP / 8 FN

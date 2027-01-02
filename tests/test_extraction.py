@@ -582,6 +582,39 @@ def test_ocr_bare_total_under_total_header_uses_page_currency(tmp_path, monkeypa
     }
 
 
+def test_ocr_misaligned_tax_total_under_header_falls_back(tmp_path, monkeypatch):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "ocr-tax-total.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.showPage()
+    drawing.save()
+
+    def _fake_ocr(path_, page_number, dpi=150, psm=6):
+        words = [
+            {"text": "EUR", "x0": 72.0, "top": 60.0, "x1": 94.0, "bottom": 72.0},
+            {"text": "TOTAL", "x0": 360.0, "top": 200.0, "x1": 390.0, "bottom": 212.0},
+            {"text": "HT", "x0": 392.0, "top": 200.0, "x1": 406.0, "bottom": 212.0},
+            {"text": "TOTAL", "x0": 411.0, "top": 200.0, "x1": 440.0, "bottom": 212.0},
+            {"text": "TVA", "x0": 442.0, "top": 200.0, "x1": 460.0, "bottom": 212.0},
+            {"text": "TOTAL", "x0": 520.0, "top": 200.0, "x1": 550.0, "bottom": 212.0},
+            {"text": "TTC", "x0": 552.0, "top": 200.0, "x1": 570.0, "bottom": 212.0},
+            {"text": "100,00", "x0": 365.0, "top": 218.0, "x1": 390.0, "bottom": 230.0},
+            {"text": "4,90", "x0": 480.0, "top": 218.0, "x1": 496.0, "bottom": 230.0},
+            {"text": "104,90", "x0": 530.0, "top": 218.0, "x1": 556.0, "bottom": 230.0},
+        ]
+        return words, 612.0, 792.0
+
+    monkeypatch.setattr(extraction, "_ocr_page_words", _fake_ocr)
+    report = extract_document(path)
+    amounts = sorted(_by_type(report.values, "amount"), key=lambda value: value.normalized_value)
+    tax_totals = [value for value in amounts if value.method == "rule.amount.ocr_tax_total"]
+
+    assert [value.normalized_value for value in tax_totals] == ["4.90"]
+    assert tax_totals[0].raw_text == "4,90"
+    assert tax_totals[0].label == "TOTAL TVA"
+
+
 def test_page_currency_ignores_mixed_and_attached_currencies():
     def words(*texts):
         return [{"text": text} for text in texts]
