@@ -60,9 +60,14 @@ _AMOUNT_CONTEXT_SKIP = re.compile(
 # Emails on electronic-address metadata lines or website footer lines are
 # extra address text, not the invoice contact email.
 _EMAIL_CONTEXT_SKIP = re.compile(r"(?i)\(EM\)|\bwww\.|https?://")
-# A VAT number on a website footer line is the company footer, not an invoice
-# party tax id.
-_TAX_ID_CONTEXT_SKIP = re.compile(r"(?i)\bwww\.|https?://")
+# A VAT number on a website footer line or a legal footer line with a postal
+# address and a contact email is the company footer, not an invoice party tax
+# id.
+_TAX_ID_CONTEXT_SKIP = re.compile(
+    r"(?i)\bwww\.|https?://|"
+    r"(?=.*\S+@\S+\.\S+)(?=.*\b\d{1,4}\s+(?:[\w'\u2019.-]+\s+){0,3}"
+    r"(?:rue|avenue|boulevard|street|road|stra(?:\u00df|ss)e|platz)\b)"
+)
 
 
 @dataclass(frozen=True)

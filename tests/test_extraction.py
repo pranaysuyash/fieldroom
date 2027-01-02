@@ -482,6 +482,22 @@ def test_vat_number_in_website_footer_line_is_skipped(tmp_path):
     assert [value.normalized_value for value in tax_ids] == ["FR11123456782"]
 
 
+def test_vat_number_in_legal_footer_line_without_website_is_skipped(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "vat-legal-footer-skip.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "N\u00b0 TVA intra : FR 11 123 456 782 Contact: 01 01 25 45 87, buyer@buyer.com")
+    drawing.drawString(72, 700, "35 rue a moi, Ville Pays - footer@masociete.fr - TVA : FR32 123 456 789")
+    drawing.save()
+
+    report = extract_document(path)
+    tax_ids = _by_type(report.values, "tax_id")
+
+    assert [value.normalized_value for value in tax_ids] == ["FR11123456782"]
+
+
 def test_amounts_in_share_capital_line_are_skipped(tmp_path):
     from reportlab.pdfgen import canvas
 

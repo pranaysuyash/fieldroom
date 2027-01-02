@@ -302,6 +302,14 @@ Findings from this probe:
   legal footer line with a website is skipped by `tax_id` rules. This removes
   the last `tax_id` false positive (`tax_id` 2 predicted / 2 TP / 0 FP).
   Focused test: `test_vat_number_in_website_footer_line_is_skipped`.
+- Legal footer VAT number without a website (extended 2027-01-02): a legal
+  footer line with a postal street address and a contact email now also
+  skips `tax_id` rules, even with no website on the line. A party VAT line
+  that has a contact email but no postal address still extracts its tax id.
+  Both Factur-X 300 dpi probes were rerun with the same counts (native 18
+  predicted / 16 TP / 2 FP / 0 FN; `--psm 11` 18 predicted / 15 TP / 3 FP /
+  1 FN; `--psm 4` 19 predicted / 16 TP / 3 FP / 0 FN). Focused test:
+  `test_vat_number_in_legal_footer_line_without_website_is_skipped`.
 - Share capital amount (fixed 2026-12-31): a legal footer line `au capital
   de 50 000 EUR` is not an invoice total. Amount rules now also skip a line
   that contains `au capital`. This removes the last native amount false
@@ -595,7 +603,11 @@ complete (see above); real-document review burden remains unmeasured.
   amounts on share-capital lines are skipped (2026-12-31; focused tests
   `test_siret_values_are_extracted_as_their_own_type`,
   `test_vat_number_in_website_footer_line_is_skipped`,
-  `test_amounts_in_share_capital_line_are_skipped`). Duplicate date and amount suggestions are merged to one
+  `test_vat_number_in_legal_footer_line_without_website_is_skipped`,
+  `test_amounts_in_share_capital_line_are_skipped`). The VAT footer skip now
+  also covers a legal footer line with a postal address and a contact email
+  but no website (2027-01-02); both Factur-X 300 dpi probes kept their counts.
+  Duplicate date and amount suggestions are merged to one
   suggestion per distinct value per page, and a bare tax-total amount under a
   `TOTAL TVA` header is extracted by column alignment (2026-12-31; focused
   tests `test_duplicate_date_and_amount_values_are_suggested_once_per_page`,
