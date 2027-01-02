@@ -414,7 +414,8 @@ _RULES: tuple[_Rule, ...] = (
     _Rule(
         "reference_id", "rule.identifier.reference_id", 0.86,
         re.compile(
-            r"(?i)\b(?P<label>num[e\u00e9]ro\s+de\s+dossier)\s*[:#]\s*"
+            r"(?i)\b(?P<label>(?:(?:num[e\u00e9]ro|n[\u00b0o])\s+(?:de\s+)?)?dossier)"
+            r"(?:\s*(?:n[\u00b0o]|no\.?|num[e\u00e9]ro)\s*[:#]?|\s*[:#])\s*"
             r"(?P<value>[A-Za-z0-9][A-Za-z0-9/_-]{1,29})\b"
         ),
         _normalize_identifier,

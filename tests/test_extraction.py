@@ -716,6 +716,25 @@ def test_french_dossier_number_is_extracted_as_reference_id(tmp_path):
     assert references[0].method == "rule.identifier.reference_id"
 
 
+def test_plain_dossier_label_is_extracted_as_reference_id(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    path = tmp_path / "dossier-label.pdf"
+    drawing = canvas.Canvas(str(path), pagesize=(612, 792))
+    drawing.setFont("Helvetica", 11)
+    drawing.drawString(72, 720, "Facture n\u00b0 2022089083")
+    drawing.drawString(72, 700, "Dossier : 365146")
+    drawing.drawString(72, 682, "Dossier n\u00b0 778899")
+    drawing.save()
+
+    report = extract_document(path)
+    references = _by_type(report.values, "reference_id")
+
+    assert [value.normalized_value for value in references] == ["365146", "778899"]
+    assert [value.label for value in references] == ["Dossier", "Dossier"]
+    assert all(value.method == "rule.identifier.reference_id" for value in references)
+
+
 def test_french_purchase_order_reference_and_contact_line_phone(tmp_path):
     from reportlab.pdfgen import canvas
 

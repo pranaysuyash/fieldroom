@@ -427,11 +427,17 @@ counts. Findings:
   The `Indemnité forfaitaire` penalty amount and the `au capital de 10 000€`
   share-capital amount are skipped by the context rules, so those lines add no
   false positives.
-- French dossier reference (fixed 2027-01-01): the `Numéro de dossier` label
-  is now a focused `reference_id` rule (`rule.identifier.reference_id`), so
-  the   dossier number matches (`reference_id` 1 of 1). The default OCR pass
-  recovers it too; the old 150 dpi `--psm 6` pass missed it.
-  Focused test: `test_french_dossier_number_is_extracted_as_reference_id`.
+- French dossier reference (fixed 2027-01-01, extended 2027-01-02): the
+  `Numéro de dossier` label is a focused `reference_id` rule
+  (`rule.identifier.reference_id`), so the dossier number matches
+  (`reference_id` 1 of 1). The rule now also accepts a plain `Dossier` label
+  (`Dossier : 365146`), a `N° de dossier` label, and a `Dossier n° 365146`
+  line. The default OCR pass recovers the number too; the old 150 dpi
+  `--psm 6` pass missed it. Focused tests:
+  `test_french_dossier_number_is_extracted_as_reference_id`,
+  `test_plain_dossier_label_is_extracted_as_reference_id`. The Netpresse
+  probe rerun after the label extension keeps native and default OCR at 9
+  predicted / 9 TP / 0 FP / 0 FN.
 - Repeated invoice number (fixed 2027-01-01): `invoice_number` is now in the
   per-page value dedupe set, so the footer repeat is dropped. This removes 1
   false positive on every path (`invoice_number` 1 predicted / 1 TP). Focused
